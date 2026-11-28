@@ -53,7 +53,7 @@ fun computeOwnerDerivedState(
     zoneId: ZoneId = ZoneId.systemDefault()
 ): OwnerUiState {
     val activeOutlets = if (raw.hasFirestoreSync) raw.outlets else raw.outlets.ifEmpty { defaultSeededOutlets() }
-    val activeUsers = if (raw.hasFirestoreSync) raw.users else raw.users.ifEmpty { defaultSeededUsers() }
+    val activeUsers = raw.users
     val activeReports = if (raw.hasFirestoreSync) raw.reports else raw.reports.ifEmpty { defaultSeededReports() }
     val activeExpenses = raw.expenses
     val activeDamaged = raw.damagedMaterials
@@ -156,7 +156,6 @@ fun computeOwnerDerivedState(
                 name = user.name,
                 initials = buildInitials(user.name),
                 email = user.email,
-                username = user.username.ifBlank { user.id },
                 role = user.role,
                 outletId = user.outletId,
                 outletName = assignedOutlet?.let {

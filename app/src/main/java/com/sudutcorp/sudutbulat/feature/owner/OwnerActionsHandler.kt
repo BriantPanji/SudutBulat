@@ -399,7 +399,6 @@ class OwnerActionsHandler(
             id = "${prefix}_$slug",
             name = cleanName,
             email = normalizedEmail,
-            username = slug,
             role = form.selectedRole,
             outletId = if (form.selectedRole == Role.OUTLET) form.selectedOutletId else null,
             isActive = true,

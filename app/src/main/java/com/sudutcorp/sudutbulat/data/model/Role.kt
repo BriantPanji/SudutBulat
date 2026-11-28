@@ -23,24 +23,5 @@ enum class Role(val firestoreValue: String, val displayName: String) {
                 else -> null
             }
         }
-
-        fun fromEmailOrCode(input: String?): Role? {
-            val clean = input?.trim()?.lowercase() ?: return null
-            return when (clean) {
-                "sdb.owner@gmail.com", "owner" -> OWNER
-                "sdb.gudang@gmail.com", "gudang", "admin", "warehouse" -> WAREHOUSE
-                "sdb.staff@gmail.com", "staff", "outlet" -> OUTLET
-                else -> null
-            }
-        }
-
-        fun emailForLoginCode(input: String?): String? {
-            return when (input?.trim()?.lowercase()) {
-                "owner", "sdb.owner@gmail.com" -> "sdb.owner@gmail.com"
-                "gudang", "admin", "warehouse", "sdb.gudang@gmail.com" -> "sdb.gudang@gmail.com"
-                "staff", "outlet", "sdb.staff@gmail.com" -> "sdb.staff@gmail.com"
-                else -> null
-            }
-        }
     }
 }

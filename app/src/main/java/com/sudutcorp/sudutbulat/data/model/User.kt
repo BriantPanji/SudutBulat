@@ -6,7 +6,7 @@ import com.google.firebase.firestore.PropertyName
 
 /**
  * Data model for users in Firestore collection `users`.
- * Document ID typically corresponds to the user's login code / UID.
+ * Document ID is the user's login code / username (e.g., "owner", "gudang", "staff_dimas").
  */
 data class User(
     @DocumentId
@@ -15,8 +15,6 @@ data class User(
     val name: String = "",
 
     val email: String = "",
-
-    val username: String = "",
 
     val role: Role = Role.OUTLET,
 

@@ -56,15 +56,11 @@ object FirestoreMappers {
 
     fun DocumentSnapshot.toUser(): User {
         val email = getString("email").orEmpty()
-        val role = Role.fromString(getString("role"))
-            ?: Role.fromEmailOrCode(email)
-            ?: Role.fromEmailOrCode(id)
-            ?: Role.OUTLET
+        val role = Role.fromString(getString("role")) ?: Role.OUTLET
         return User(
             id = id,
-            name = getString("name").orEmpty().ifBlank { getString("username").orEmpty().ifBlank { id } },
+            name = getString("name").orEmpty().ifBlank { id },
             email = email,
-            username = getString("username").orEmpty().ifBlank { id },
             role = role,
             outletId = getString("outlet_id")?.takeIf { it.isNotBlank() },
             isActive = getBoolean("is_active") ?: true,
@@ -76,7 +72,6 @@ object FirestoreMappers {
     fun User.toFirestoreMap(): Map<String, Any?> = buildMap {
         put("name", name)
         put("email", email)
-        put("username", username.ifBlank { id })
         put("role", role.firestoreValue)
         put("outlet_id", outletId)
         put("is_active", isActive)

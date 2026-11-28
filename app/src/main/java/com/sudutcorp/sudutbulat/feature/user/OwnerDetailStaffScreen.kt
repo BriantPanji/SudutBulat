@@ -218,8 +218,6 @@ fun OwnerDetailStaffScreen(
             SBSectionCard(title = "Informasi akun") {
                 SBKeyValueRow("Kode login", staff.id, labelColor = SBColor.Grey_500)
                 HorizontalDivider(thickness = 1.dp, color = SBColor.Grey_100)
-                SBKeyValueRow("Username", staff.username, labelColor = SBColor.Grey_500)
-                HorizontalDivider(thickness = 1.dp, color = SBColor.Grey_100)
                 SBKeyValueRow("Email", staff.email, labelColor = SBColor.Grey_500)
                 HorizontalDivider(thickness = 1.dp, color = SBColor.Grey_100)
                 SBKeyValueRow("Peran", staff.role.displayName, labelColor = SBColor.Grey_500)

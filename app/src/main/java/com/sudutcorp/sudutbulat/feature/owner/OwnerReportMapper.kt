@@ -19,7 +19,7 @@ fun buildSingleReportDetail(state: OwnerUiState, reportId: String): SingleReport
     val rawReport = state.reports.firstOrNull { it.id == reportId }
     val productMap = state.products.ifEmpty { defaultSeededProducts() }.associateBy { it.id }
     val materialMap = state.materials.ifEmpty { defaultSeededMaterials() }.associateBy { it.id }
-    val userMap = state.users.ifEmpty { defaultSeededUsers() }.associateBy { it.id }
+    val userMap = state.users.associateBy { it.id }
 
     val createdByName = rawReport?.createdBy?.takeIf { it.isNotBlank() }?.let { creatorId ->
         userMap[creatorId]?.name?.takeIf { it.isNotBlank() } ?: creatorId

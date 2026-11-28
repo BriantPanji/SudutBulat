@@ -141,7 +141,7 @@ class OwnerReportSummaryTest {
         val raw = computeOwnerDerivedState(
             OwnerUiState(
                 outlets = listOf(Outlet(id = "o1", name = "Sudirman")),
-                users = listOf(User(id = "staff1", name = "Dimas Pratama", email = "dimas@sb.id", username = "staff1", role = Role.OUTLET, outletId = "o1")),
+                users = listOf(User(id = "staff1", name = "Dimas Pratama", email = "dimas@sb.id", role = Role.OUTLET, outletId = "o1")),
                 materials = listOf(Material(id = "m_tahu", name = "Tahu Original", cost = 500L, unit = UnitType.PCS)),
                 reports = listOf(
                     DailyReport(id = "r1", outletId = "o1", date = ts(2026, 11, 28), cashRevenue = 500_000L, qrisRevenue = 250_000L, totalSold = 150, createdBy = "staff1")

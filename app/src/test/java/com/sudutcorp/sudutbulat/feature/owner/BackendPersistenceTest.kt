@@ -78,7 +78,6 @@ class BackendPersistenceTest {
             id = "staff_andi",
             name = "Andi",
             email = "andi@sudutbulat.id",
-            username = "andi",
             role = Role.OUTLET,
             outletId = "outlet_sudirman",
             isActive = true,
@@ -87,6 +86,7 @@ class BackendPersistenceTest {
         assertEquals("outlet", userMap["role"])
         assertEquals("firebase_uid_1", userMap["uid"])
         assertEquals("outlet_sudirman", userMap["outlet_id"])
+        assertTrue(!userMap.containsKey("username"))
 
         val materialMap = Material("mat_1", "Tahu", 500L, UnitType.PCS, categoryId = "cat_tahu", isActive = false).toFirestoreMap()
         assertEquals("pcs", materialMap["unit"])

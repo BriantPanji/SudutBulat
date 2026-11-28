@@ -125,7 +125,6 @@ data class StaffItemUi(
     val name: String,
     val initials: String,
     val email: String,
-    val username: String,
     val role: Role,
     val outletId: String?,
     val outletName: String?,
@@ -340,7 +339,7 @@ data class AddCatalogItemFormState(
 
 data class OwnerUiState(
     val ownerName: String = "Owner",
-    val ownerEmail: String = "sdb.owner@gmail.com",
+    val ownerEmail: String = "",
     val ownerInitials: String = "O",
     val ownerPhotoUrl: String? = null,
     val todayDateLabel: String = "",

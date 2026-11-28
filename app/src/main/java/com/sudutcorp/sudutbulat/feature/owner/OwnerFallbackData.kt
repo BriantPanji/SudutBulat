@@ -8,9 +8,7 @@ import com.sudutcorp.sudutbulat.data.model.MaterialCategory
 import com.sudutcorp.sudutbulat.data.model.Outlet
 import com.sudutcorp.sudutbulat.data.model.Product
 import com.sudutcorp.sudutbulat.data.model.ProductSaleType
-import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.UnitType
-import com.sudutcorp.sudutbulat.data.model.User
 
 fun defaultSeededOutlets(): List<Outlet> = listOf(
     Outlet(
@@ -37,20 +35,6 @@ fun defaultSeededOutlets(): List<Outlet> = listOf(
         isActive = true, isOpen = true, targetPercentage = 0.65f, totalRevenue = 1_320_000L,
         totalPiecesSold = 264, openTime = "10.00", closeTime = "22.00", dailyTarget = 2_000_000L
     )
-)
-
-fun defaultSeededUsers(): List<User> = listOf(
-    User("owner", "Arif Rahman", "sdb.owner@gmail.com", "owner", Role.OWNER, null, true),
-    User("gudang", "Budi Santoso", "sdb.gudang@gmail.com", "gudang", Role.WAREHOUSE, null, true),
-    User("gudang2", "Riko Pratama", "sdb.gudang2@gmail.com", "gudang2", Role.WAREHOUSE, null, true),
-    User("staff", "Dimas Pratama", "sdb.staff@gmail.com", "staff", Role.OUTLET, "outlet_sudirman", true),
-    User("staff2", "Andi Saputra", "sdb.staff2@gmail.com", "staff2", Role.OUTLET, "outlet_sudirman", true),
-    User("staff_gm", "Siti Rahma", "sdb.staff.gm@gmail.com", "staff_gm", Role.OUTLET, "outlet_gajah_mada", true),
-    User("staff_gm2", "Rudi Hartono", "sdb.staff.gm2@gmail.com", "staff_gm2", Role.OUTLET, "outlet_gajah_mada", true),
-    User("staff_cikini", "Fajar Nugroho", "sdb.staff.cikini@gmail.com", "staff_cikini", Role.OUTLET, "outlet_cikini", true),
-    User("staff_kemang1", "Bagas Saputra", "sdb.staff.kemang1@gmail.com", "staff_kemang1", Role.OUTLET, "outlet_kemang", true),
-    User("staff_kemang2", "Rina Wijaya", "sdb.staff.kemang2@gmail.com", "staff_kemang2", Role.OUTLET, "outlet_kemang", true),
-    User("staff_blok_m", "Reza Mahendra", "sdb.staff.blokm@gmail.com", "staff_blok_m", Role.OUTLET, "outlet_blok_m", true)
 )
 
 fun defaultSeededReports(): List<DailyReport> {

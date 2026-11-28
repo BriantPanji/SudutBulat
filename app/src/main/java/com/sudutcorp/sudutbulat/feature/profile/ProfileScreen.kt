@@ -250,7 +250,7 @@ fun ProfileScreen(
         Column(modifier = Modifier.fillMaxWidth()) {
             ProfileMenuItem(
                 iconRes = R.drawable.ic_lock,
-                title = "Keamanan & kata sandi",
+                title = "Ubah kata sandi",
                 onClick = { onProfileEvent(ProfileUiEvent.OpenChangePasswordSheet) }
             )
             ProfileMenuItem(

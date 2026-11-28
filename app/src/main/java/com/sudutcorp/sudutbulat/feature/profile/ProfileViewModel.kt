@@ -84,45 +84,34 @@ sealed interface ProfileUiEffect {
 
 /**
  * Resolves the active user's profile identity (name, email, role label, photo URL, and 1-or-2 word initials)
- * from Firestore users + local overrides with deterministic fallback for seeded accounts.
+ * from Firestore users + local overrides.
  */
 fun resolveProfileIdentity(
     state: ProfileUiState,
     userRole: Role,
     userEmail: String?,
-    ownerFallbackName: String = "Owner",
-    ownerFallbackEmail: String = "sdb.owner@gmail.com"
+    ownerFallbackName: String = "",
+    ownerFallbackEmail: String = ""
 ): ProfileIdentityUi {
     val cleanEmail = userEmail?.trim()?.takeIf { it.isNotBlank() }
     val matchedByEmail = cleanEmail?.let { email ->
         state.users.firstOrNull { it.email.equals(email, ignoreCase = true) }
     }
     val matchedByRole = state.users.firstOrNull { it.role == userRole }
-    val matchedUser = matchedByEmail?.takeIf { it.role == userRole } ?: matchedByRole ?: matchedByEmail
+    val matchedUser = matchedByEmail?.takeIf { it.role == userRole } ?: matchedByEmail ?: matchedByRole
 
-    val defaultUserId = when (userRole) {
-        Role.OWNER -> "owner"
-        Role.WAREHOUSE -> "gudang"
-        Role.OUTLET -> "staff"
-    }
-    val resolvedUserId = matchedUser?.id?.takeIf { it.isNotBlank() } ?: defaultUserId
+    val resolvedUserId = matchedUser?.id?.takeIf { it.isNotBlank() }.orEmpty()
 
     val rawDisplayName = when {
         matchedUser != null && matchedUser.name.isNotBlank() -> matchedUser.name
-        userRole == Role.OWNER -> ownerFallbackName.ifBlank { "Owner" }
-        userRole == Role.WAREHOUSE -> "Budi Santoso"
-        userRole == Role.OUTLET -> "Dimas Pratama"
-        else -> ownerFallbackName
+        userRole == Role.OWNER && ownerFallbackName.isNotBlank() -> ownerFallbackName
+        else -> userRole.displayName
     }
     val cleanDisplayName = rawDisplayName.replace(Regex("\\s*\\(.*?\\)"), "").trim().ifBlank { rawDisplayName }
 
     val resolvedEmail = cleanEmail
         ?: matchedUser?.email?.takeIf { it.isNotBlank() }
-        ?: when (userRole) {
-            Role.OWNER -> ownerFallbackEmail.ifBlank { "sdb.owner@gmail.com" }
-            Role.WAREHOUSE -> "sdb.gudang@gmail.com"
-            Role.OUTLET -> "sdb.staff@gmail.com"
-        }
+        ?: if (userRole == Role.OWNER) ownerFallbackEmail else ""
 
     val roleLabel = userRole.displayName
 

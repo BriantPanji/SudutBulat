@@ -75,7 +75,6 @@ import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.feature.owner.OwnerUiEffect
 import com.sudutcorp.sudutbulat.feature.owner.OwnerUiEvent
 import com.sudutcorp.sudutbulat.feature.owner.OwnerUiState
-import com.sudutcorp.sudutbulat.feature.owner.defaultSeededUsers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -99,7 +98,7 @@ fun AddOutletScreen(
     val form = uiState.addOutletForm
     val isEditing = form.editingOutletId != null
     val availableStaff = remember(uiState.users) {
-        uiState.users.ifEmpty { defaultSeededUsers() }.filter {
+        uiState.users.filter {
             it.isActive && it.role == Role.OUTLET
         }
     }

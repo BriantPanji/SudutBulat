@@ -530,7 +530,6 @@ class RepositoryTest {
             id = "usr_1",
             name = "Budi Santoso",
             email = "budi@sudutbulat.com",
-            username = "budi_s",
             role = Role.WAREHOUSE,
             outletId = null,
             isActive = true
@@ -818,26 +817,6 @@ class RepositoryTest {
         assertEquals(Role.WAREHOUSE, Role.fromString("admin"))
         assertEquals(Role.OUTLET, Role.fromString("staff"))
         assertNull(Role.fromString("unknown_role"))
-
-        // Official emails & login codes
-        assertNull(Role.fromEmailOrCode("sdb.dev@gmail.com"))
-        assertEquals(Role.OUTLET, Role.fromEmailOrCode("sdb.staff@gmail.com"))
-        assertEquals(Role.WAREHOUSE, Role.fromEmailOrCode("sdb.gudang@gmail.com"))
-        assertEquals(Role.OWNER, Role.fromEmailOrCode("sdb.owner@gmail.com"))
-
-        assertNull(Role.fromEmailOrCode("dev"))
-        assertEquals(Role.OWNER, Role.fromEmailOrCode("owner"))
-        assertEquals(Role.WAREHOUSE, Role.fromEmailOrCode("gudang"))
-        assertEquals(Role.WAREHOUSE, Role.fromEmailOrCode("admin"))
-        assertEquals(Role.OUTLET, Role.fromEmailOrCode("staff"))
-
-        // Login code to email resolution
-        assertNull(Role.emailForLoginCode("dev"))
-        assertEquals("sdb.owner@gmail.com", Role.emailForLoginCode("owner"))
-        assertEquals("sdb.gudang@gmail.com", Role.emailForLoginCode("gudang"))
-        assertEquals("sdb.gudang@gmail.com", Role.emailForLoginCode("admin"))
-        assertEquals("sdb.staff@gmail.com", Role.emailForLoginCode("staff"))
-        assertNull(Role.emailForLoginCode("unknown"))
     }
 
     @Test
@@ -852,7 +831,6 @@ class RepositoryTest {
                 id = "staff_kemang_1",
                 name = "Dimas Prasetyo",
                 email = "dimas@sudutbulat.id",
-                username = "dimas",
                 role = Role.OUTLET
             )
         )
