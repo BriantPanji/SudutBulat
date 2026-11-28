@@ -41,10 +41,7 @@ enum class OutletSortField(val label: String) {
     TARGET("Target")
 }
 
-enum class SortDirection {
-    DESC,
-    ASC
-}
+typealias SortDirection = com.sudutcorp.sudutbulat.core.util.SortDirection
 
 enum class CatalogTabMode(val label: String) {
     MATERIAL("Material"),

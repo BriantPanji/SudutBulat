@@ -16,7 +16,7 @@ import com.sudutcorp.sudutbulat.feature.owner.CatalogItemUi
 import com.sudutcorp.sudutbulat.feature.owner.CatalogTabMode
 import com.sudutcorp.sudutbulat.feature.owner.MaterialSortField
 import com.sudutcorp.sudutbulat.feature.owner.ProductSortField
-import com.sudutcorp.sudutbulat.feature.owner.SortDirection
+import com.sudutcorp.sudutbulat.core.util.SortDirection
 import com.sudutcorp.sudutbulat.feature.owner.buildCatalogItems
 import com.sudutcorp.sudutbulat.feature.owner.defaultSeededMaterialCategories
 import com.sudutcorp.sudutbulat.feature.owner.defaultSeededMaterials

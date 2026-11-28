@@ -4,26 +4,21 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Timestamp
-import com.sudutcorp.sudutbulat.core.util.buildInitials
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.DeliveryMethod
 import com.sudutcorp.sudutbulat.data.model.DistributionStatus
 import com.sudutcorp.sudutbulat.data.model.DistributionType
-import com.sudutcorp.sudutbulat.data.model.Material
 import com.sudutcorp.sudutbulat.data.model.MaterialDistribution
 import com.sudutcorp.sudutbulat.data.model.MaterialDistributionItem
 import com.sudutcorp.sudutbulat.data.model.NotificationType
-import com.sudutcorp.sudutbulat.data.model.Outlet
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.RoutinePresetItem
-import com.sudutcorp.sudutbulat.data.model.User
 import com.sudutcorp.sudutbulat.data.repository.MaterialDistributionRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
 import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
-import com.sudutcorp.sudutbulat.feature.owner.SortDirection
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,129 +30,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-
-data class DistributionItemDetailUi(
-    val id: String,
-    val materialId: String,
-    val materialName: String,
-    val unitLabel: String,
-    val quantitySent: Int,
-    val quantityReceived: Int?,
-    val note: String?
-)
-
-data class DistributionCardUi(
-    val id: String,
-    val outletId: String,
-    val outletName: String,
-    val createdByName: String,
-    val confirmedByName: String?,
-    val status: DistributionStatus,
-    val type: DistributionType,
-    val deliveryMethod: DeliveryMethod = DeliveryMethod.WAREHOUSE_COURIER,
-    val totalQuantity: Int,
-    val itemsSummary: String,
-    val items: List<DistributionItemDetailUi>,
-    val timeLabel: String,
-    val todayTimeLabel: String,
-    val sentTimeLabel: String?,
-    val arrivedTimeLabel: String? = null,
-    val confirmedTimeLabel: String?,
-    val createdAtMillis: Long,
-    val note: String?,
-    val confirmationNote: String?,
-    val receiptPhotoUrl: String? = null,
-    val isToday: Boolean
-)
-
-data class CreateDistributionFormState(
-    val selectedOutletId: String = "",
-    val distributionType: DistributionType = DistributionType.ROUTINE,
-    val deliveryMethod: DeliveryMethod = DeliveryMethod.WAREHOUSE_COURIER,
-    val itemQuantities: Map<String, String> = emptyMap(),
-    val note: String = "",
-    val isSaving: Boolean = false,
-    val errorMessage: String? = null
-)
-
-data class WarehouseUiState(
-    val adminName: String = "Admin Gudang",
-    val adminInitials: String = "GD",
-    val todayDateLabel: String = "",
-    val outlets: List<Outlet> = emptyList(),
-    val materials: List<Material> = emptyList(),
-    val users: List<User> = emptyList(),
-    val distributions: List<MaterialDistribution> = emptyList(),
-    val activeOutlets: List<Outlet> = emptyList(),
-    val activeMaterials: List<Material> = emptyList(),
-    val outletsPendingMorning: List<Outlet> = emptyList(),
-    val outletsCompletedMorningCount: Int = 0,
-    val pendingRequests: List<DistributionCardUi> = emptyList(),
-    val todayPendingAdditionalCount: Int = 0,
-    val todayIssueCards: List<DistributionCardUi> = emptyList(),
-    val todayRecentCards: List<DistributionCardUi> = emptyList(),
-    val dashboardMetrics: WarehouseDashboardMetrics = WarehouseDashboardMetrics(),
-    val distributionCards: List<DistributionCardUi> = emptyList(),
-    val selectedTab: WarehouseDistributionTab = WarehouseDistributionTab.ROUTINE,
-    val routineFilter: DistributionTabFilterState = DistributionTabFilterState(),
-    val additionalFilter: DistributionTabFilterState = DistributionTabFilterState(),
-    val historyFilter: DistributionTabFilterState = DistributionTabFilterState(),
-    val createForm: CreateDistributionFormState = CreateDistributionFormState(),
-    val isActionLoading: Boolean = false,
-    val backendError: String? = null
-) {
-    fun filterFor(tab: WarehouseDistributionTab): DistributionTabFilterState = when (tab) {
-        WarehouseDistributionTab.ROUTINE -> routineFilter
-        WarehouseDistributionTab.ADDITIONAL -> additionalFilter
-        WarehouseDistributionTab.HISTORY -> historyFilter
-    }
-}
-
-sealed interface WarehouseUiEvent {
-    data class SelectDistributionTab(val tab: WarehouseDistributionTab) : WarehouseUiEvent
-    data class SelectAdditionalSubTab(val subTab: AdditionalDistributionSubTab) : WarehouseUiEvent
-    data class UpdateSearchQuery(val tab: WarehouseDistributionTab, val query: String) : WarehouseUiEvent
-    data class SelectStatusFilter(val tab: WarehouseDistributionTab, val statusFilter: DistributionStatusFilter) : WarehouseUiEvent
-    data class SelectOutletFilter(val tab: WarehouseDistributionTab, val outletId: String?) : WarehouseUiEvent
-    data class UpdateSort(
-        val tab: WarehouseDistributionTab,
-        val field: DistributionSortField,
-        val direction: SortDirection
-    ) : WarehouseUiEvent
-    data class SelectHistoryDate(val dateMillis: Long?) : WarehouseUiEvent
-    data class ResetTabFilters(val tab: WarehouseDistributionTab) : WarehouseUiEvent
-
-    data class InitCreateForm(
-        val preselectedOutletId: String? = null,
-        val defaultType: DistributionType = DistributionType.ROUTINE
-    ) : WarehouseUiEvent
-    data class SelectOutlet(val outletId: String) : WarehouseUiEvent
-    data object ApplyOutletPresetToForm : WarehouseUiEvent
-    data class SaveOutletRoutinePreset(
-        val outletId: String,
-        val items: List<RoutinePresetItem>
-    ) : WarehouseUiEvent
-    data class UpdateItemQuantity(val materialId: String, val qtyInput: String) : WarehouseUiEvent
-    data class SelectDeliveryMethod(val method: DeliveryMethod) : WarehouseUiEvent
-    data class UpdateNote(val note: String) : WarehouseUiEvent
-    data object SubmitCreateDistribution : WarehouseUiEvent
-    data class ApproveRequest(
-        val distributionId: String,
-        val deliveryMethod: DeliveryMethod = DeliveryMethod.WAREHOUSE_COURIER
-    ) : WarehouseUiEvent
-    data class MarkDistributionArrived(val distributionId: String) : WarehouseUiEvent
-    data class RejectRequest(val distributionId: String, val reason: String) : WarehouseUiEvent
-}
-
-sealed interface WarehouseUiEffect {
-    data class ShowSnackbar(val message: String) : WarehouseUiEffect
-    data object DistributionSaved : WarehouseUiEffect
-    data object RoutinePresetSaved : WarehouseUiEffect
-}
 
 class WarehouseViewModel(
     private val outletRepository: OutletRepository,
@@ -187,6 +60,9 @@ class WarehouseViewModel(
         _state.update { it.copy(backendError = message, isActionLoading = false) }
         viewModelScope.launch { _effects.send(WarehouseUiEffect.ShowSnackbar(message)) }
     }
+
+    private fun recompute(raw: WarehouseUiState): WarehouseUiState =
+        recomputeWarehouseState(raw, authRepository.getCurrentUserEmail())
 
     private fun observeStreams() {
         viewModelScope.launch {
@@ -565,137 +441,5 @@ class WarehouseViewModel(
                 reportError("membatalkan permintaan stok", e)
             }
         }
-    }
-
-    private fun recompute(raw: WarehouseUiState): WarehouseUiState {
-        val activeOutlets = raw.outlets.filter { it.isActive }
-        val activeMaterials = raw.materials.filter { it.isActive }
-        val outletMap = raw.outlets.associateBy { it.id }
-        val materialMap = raw.materials.associateBy { it.id }
-        val userMap = raw.users.associateBy { it.id }
-
-        val startOfTodaySec = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis / 1000L
-
-        val idLocale = Locale.forLanguageTag("id-ID")
-        val dateTimeFmt = SimpleDateFormat("dd MMM, HH.mm", idLocale)
-        val clockFmt = SimpleDateFormat("HH.mm", idLocale)
-        val todayDateLabel = SimpleDateFormat("EEEE, dd MMM yyyy", idLocale).format(Date())
-
-        val currentEmail = authRepository.getCurrentUserEmail()
-        val matchedUser = raw.users.firstOrNull {
-            !currentEmail.isNullOrBlank() && it.email.equals(currentEmail, ignoreCase = true)
-        }
-        val adminName = matchedUser?.name?.takeIf { it.isNotBlank() } ?: "Admin Gudang"
-        val adminInitials = matchedUser?.name?.takeIf { it.isNotBlank() }?.let(::buildInitials) ?: "GD"
-
-        val cards = raw.distributions.map { dist ->
-            val detailItems = dist.items.map { item ->
-                val mat = materialMap[item.materialId]
-                DistributionItemDetailUi(
-                    id = item.id,
-                    materialId = item.materialId,
-                    materialName = mat?.name ?: item.materialId,
-                    unitLabel = mat?.unit?.firestoreValue ?: "pcs",
-                    quantitySent = item.quantitySent,
-                    quantityReceived = item.quantityReceived,
-                    note = item.note
-                )
-            }
-            val totalQty = detailItems.sumOf { it.quantitySent }
-            val summary = detailItems.take(2).joinToString(", ") { item ->
-                "${item.materialName} (${item.quantitySent} ${item.unitLabel})"
-            }.let { base ->
-                if (detailItems.size > 2) "$base +${detailItems.size - 2} lainnya" else base
-            }.ifBlank { "Belum ada rincian item" }
-
-            val outlet = outletMap[dist.outletId]
-            val outletName = outlet?.let {
-                if (it.name.startsWith("Outlet", ignoreCase = true)) it.name else "Outlet ${it.name}"
-            } ?: dist.outletId
-
-            val createdDate = dist.createdAt.toDate()
-
-            DistributionCardUi(
-                id = dist.id,
-                outletId = dist.outletId,
-                outletName = outletName,
-                createdByName = userMap[dist.createdBy]?.name ?: dist.createdBy,
-                confirmedByName = dist.confirmedBy?.let { userMap[it]?.name ?: it },
-                status = dist.status,
-                type = dist.type,
-                deliveryMethod = dist.deliveryMethod,
-                totalQuantity = totalQty,
-                itemsSummary = summary,
-                items = detailItems,
-                timeLabel = dateTimeFmt.format(createdDate),
-                todayTimeLabel = clockFmt.format(createdDate),
-                sentTimeLabel = dist.sentAt?.toDate()?.let { dateTimeFmt.format(it) },
-                arrivedTimeLabel = dist.arrivedAt?.toDate()?.let { dateTimeFmt.format(it) },
-                confirmedTimeLabel = dist.confirmedAt?.toDate()?.let { dateTimeFmt.format(it) },
-                createdAtMillis = createdDate.time,
-                note = dist.note,
-                confirmationNote = dist.confirmationNote,
-                receiptPhotoUrl = dist.receiptPhotoUrl,
-                isToday = dist.createdAt.seconds >= startOfTodaySec
-            )
-        }
-
-        // Only today's active ROUTINE distributions count toward daily routine completion.
-        val outletsWithTodayRoutine = raw.distributions
-            .filter {
-                it.type == DistributionType.ROUTINE &&
-                    it.createdAt.seconds >= startOfTodaySec &&
-                    it.status != DistributionStatus.DRAFT &&
-                    it.status != DistributionStatus.CANCELLED
-            }
-            .map { it.outletId }
-            .toSet()
-
-        val pendingMorning = activeOutlets.filter { it.id !in outletsWithTodayRoutine }
-        val completedMorningCount = activeOutlets.size - pendingMorning.size
-        val pendingRequests = cards.filter { it.isToday && it.status == DistributionStatus.DRAFT }
-        val todayPendingAdditionalCount = cards.count {
-            it.isToday && it.type == DistributionType.ADDITIONAL && it.status == DistributionStatus.DRAFT
-        }
-        val todayIssueCards = cards
-            .filter {
-                it.isToday && (
-                    it.status == DistributionStatus.PARTIALLY_RECEIVED ||
-                        it.status == DistributionStatus.NOT_RECEIVED
-                    )
-            }
-            .sortedByDescending { it.createdAtMillis }
-        val todayRecentCards = cards
-            .filter { it.isToday && it.status != DistributionStatus.DRAFT }
-            .sortedByDescending { it.createdAtMillis }
-            .take(4)
-        val activeMaterialIds = activeMaterials.map { it.id }.toSet()
-        val dashboardMetrics = computeWarehouseDashboardMetrics(
-            activeOutlets = activeOutlets,
-            activeMaterialIds = activeMaterialIds,
-            cards = cards,
-            completedMorningCount = completedMorningCount
-        )
-
-        return raw.copy(
-            adminName = adminName,
-            adminInitials = adminInitials,
-            todayDateLabel = todayDateLabel,
-            activeOutlets = activeOutlets,
-            activeMaterials = activeMaterials,
-            outletsPendingMorning = pendingMorning,
-            outletsCompletedMorningCount = completedMorningCount,
-            pendingRequests = pendingRequests,
-            todayPendingAdditionalCount = todayPendingAdditionalCount,
-            todayIssueCards = todayIssueCards,
-            todayRecentCards = todayRecentCards,
-            dashboardMetrics = dashboardMetrics,
-            distributionCards = cards
-        )
     }
 }

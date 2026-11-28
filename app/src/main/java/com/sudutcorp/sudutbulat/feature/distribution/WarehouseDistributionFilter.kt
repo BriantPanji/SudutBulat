@@ -4,7 +4,7 @@ import com.sudutcorp.sudutbulat.data.model.DistributionStatus
 import com.sudutcorp.sudutbulat.data.model.DistributionType
 import com.sudutcorp.sudutbulat.data.model.MaterialDistribution
 import com.sudutcorp.sudutbulat.data.model.Outlet
-import com.sudutcorp.sudutbulat.feature.owner.SortDirection
+import com.sudutcorp.sudutbulat.core.util.SortDirection
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
