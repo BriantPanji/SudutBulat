@@ -119,7 +119,6 @@ fun OutletStockScreen(
     uiState: OutletUiState = OutletUiState(),
     effects: Flow<OutletUiEffect> = emptyFlow(),
     onEvent: (OutletUiEvent) -> Unit = {},
-    isDevMode: Boolean = false,
     unreadNotificationCount: Int = 0,
     onNotificationClick: () -> Unit = {}
 ) {
@@ -196,10 +195,9 @@ fun OutletStockScreen(
 
     val hasActiveFilter = selectedFilter != OutletStockFilter.ALL || searchQuery.isNotBlank()
     val eyebrow = uiState.assignedOutlet?.let { outlet ->
-        val base = if (outlet.name.startsWith("Outlet", ignoreCase = true)) outlet.name else "Outlet ${outlet.name}"
-        if (isDevMode) "$base • Mode DEV" else base
-    } ?: if (isDevMode) "Staf Outlet • Mode DEV" else "Staf Outlet"
-    val initials = if (isDevMode) "DV" else buildInitials(uiState.staffName)
+        if (outlet.name.startsWith("Outlet", ignoreCase = true)) outlet.name else "Outlet ${outlet.name}"
+    } ?: "Staf Outlet"
+    val initials = buildInitials(uiState.staffName)
 
     LazyColumn(
         state = listState,

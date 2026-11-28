@@ -52,7 +52,7 @@ fun OwnerNotificationScreen(
     onNotificationClick: (NotificationItemUi) -> Unit = {}
 ) {
     val resolvedEyebrow = roleEyebrow?.takeIf { it.isNotBlank() } ?: when (uiState.activeRole) {
-        Role.OWNER, Role.DEV -> "Owner"
+        Role.OWNER -> "Owner"
         Role.WAREHOUSE -> "Admin Gudang"
         Role.OUTLET -> "Staf Outlet"
     }

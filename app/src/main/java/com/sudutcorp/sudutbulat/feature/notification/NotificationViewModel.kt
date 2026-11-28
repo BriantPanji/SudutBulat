@@ -58,9 +58,8 @@ sealed interface NotificationUiEvent {
 }
 
 internal fun buildToastScopeKey(userEmail: String?, role: Role): String {
-    val effectiveRole = if (role == Role.DEV) Role.OWNER else role
     val normalizedEmail = userEmail?.trim()?.lowercase(Locale.ROOT)?.ifBlank { null } ?: "anon"
-    return "${normalizedEmail}_${effectiveRole.firestoreValue}"
+    return "${normalizedEmail}_${role.firestoreValue}"
 }
 
 internal fun filterNotificationsForContext(
@@ -68,12 +67,11 @@ internal fun filterNotificationsForContext(
     role: Role,
     currentUser: User?
 ): List<AppNotification> {
-    val effectiveRole = if (role == Role.DEV) Role.OWNER else role
     return notifications
         .filter { notif ->
-            if (notif.recipientRole != effectiveRole) return@filter false
-            when (effectiveRole) {
-                Role.OWNER, Role.DEV -> true
+            if (notif.recipientRole != role) return@filter false
+            when (role) {
+                Role.OWNER -> true
                 Role.WAREHOUSE -> {
                     notif.recipientUserId.isNullOrBlank() ||
                         currentUser == null ||
@@ -208,18 +206,17 @@ class NotificationViewModel(
     fun onEvent(event: NotificationUiEvent) {
         when (event) {
             is NotificationUiEvent.SetActiveContext -> {
-                val effectiveRole = if (event.role == Role.DEV) Role.OWNER else event.role
                 val resolvedEmail = event.userEmail?.takeIf { it.isNotBlank() } ?: authRepository.getCurrentUserEmail()
-                val nextScope = buildToastScopeKey(resolvedEmail, effectiveRole)
+                val nextScope = buildToastScopeKey(resolvedEmail, event.role)
                 val current = _state.value
                 val emailChanged = current.activeUserEmail != resolvedEmail
-                val roleChanged = current.activeRole != effectiveRole
+                val roleChanged = current.activeRole != event.role
                 if (!emailChanged && !roleChanged && activeToastScopeKey == nextScope) return
 
                 _state.update {
                     recompute(
                         it.copy(
-                            activeRole = effectiveRole,
+                            activeRole = event.role,
                             activeUserEmail = resolvedEmail,
                             activeToasts = emptyList()
                         )

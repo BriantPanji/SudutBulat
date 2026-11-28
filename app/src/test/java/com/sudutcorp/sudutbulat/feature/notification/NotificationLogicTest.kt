@@ -103,9 +103,6 @@ class NotificationLogicTest {
         val ownerList = filterNotificationsForContext(notifications, Role.OWNER, null)
         assertEquals(listOf("n_owner"), ownerList.map { it.id })
 
-        val devList = filterNotificationsForContext(notifications, Role.DEV, null)
-        assertEquals(listOf("n_owner"), devList.map { it.id })
-
         val warehouseList = filterNotificationsForContext(notifications, Role.WAREHOUSE, null)
         assertEquals(listOf("n_wh"), warehouseList.map { it.id })
 

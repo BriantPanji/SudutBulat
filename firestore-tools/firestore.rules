@@ -100,7 +100,7 @@ service cloud.firestore {
       return data.title is string
         && data.description is string
         && data.is_read is bool
-        && data.recipient_role in ['owner', 'warehouse', 'outlet', 'dev', 'OWNER', 'WAREHOUSE', 'OUTLET', 'DEV'];
+        && data.recipient_role in ['owner', 'warehouse', 'outlet', 'OWNER', 'WAREHOUSE', 'OUTLET'];
     }
 
     match /notifications/{docId} {

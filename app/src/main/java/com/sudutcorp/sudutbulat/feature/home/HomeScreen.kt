@@ -62,7 +62,6 @@ fun HomeScreen(
     navController: NavHostController,
     modifier: Modifier = Modifier,
     uiState: OwnerUiState = OwnerUiState(),
-    isDevMode: Boolean = false,
     unreadNotificationCount: Int = 0,
     onNotificationClick: () -> Unit = {},
     onSeeAllOutletsClick: () -> Unit = {},
@@ -98,7 +97,7 @@ fun HomeScreen(
         // 1. Header + Live Date & Outlet Status Chips
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SBPageHeader(
-                eyebrow = if (isDevMode) "Ringkasan bisnis • Mode DEV" else "Ringkasan bisnis",
+                eyebrow = "Ringkasan bisnis",
                 title = "${metrics.greetingPrefix}, $firstName",
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onNotificationClick

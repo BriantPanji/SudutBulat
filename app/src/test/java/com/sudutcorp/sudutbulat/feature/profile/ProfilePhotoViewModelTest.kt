@@ -66,7 +66,6 @@ class ProfilePhotoViewModelTest {
         assertEquals("DP", buildInitials("Dimas Pratama"))
         assertEquals("DA", buildInitials("Dimas Aditya Pratama"))
         assertEquals("HW", buildInitials("Hendra Wijaya (Owner)"))
-        assertEquals("DS", buildInitials("Developer SDB"))
 
         assertEquals("?", buildInitials("   "))
     }
@@ -98,8 +97,7 @@ class ProfilePhotoViewModelTest {
         val initialOutletIdentity = resolveProfileIdentity(
             state = vm.state.value,
             userRole = Role.OUTLET,
-            userEmail = "sdb.staff@gmail.com",
-            isDevAccount = false
+            userEmail = "sdb.staff@gmail.com"
         )
         assertEquals("staff", initialOutletIdentity.userId)
         assertEquals("D", initialOutletIdentity.initials)
@@ -109,8 +107,7 @@ class ProfilePhotoViewModelTest {
         val warehouseIdentity = resolveProfileIdentity(
             state = vm.state.value,
             userRole = Role.WAREHOUSE,
-            userEmail = "sdb.gudang@gmail.com",
-            isDevAccount = false
+            userEmail = "sdb.gudang@gmail.com"
         )
         assertEquals("BS", warehouseIdentity.initials)
 
@@ -136,8 +133,7 @@ class ProfilePhotoViewModelTest {
         val updatedIdentity = resolveProfileIdentity(
             state = vm.state.value,
             userRole = Role.OUTLET,
-            userEmail = "sdb.staff@gmail.com",
-            isDevAccount = false
+            userEmail = "sdb.staff@gmail.com"
         )
         assertEquals(fakeUploader.uploadedUrlToReturn, updatedIdentity.photoUrl)
 
@@ -152,8 +148,7 @@ class ProfilePhotoViewModelTest {
         val afterDeleteIdentity = resolveProfileIdentity(
             state = vm.state.value,
             userRole = Role.OUTLET,
-            userEmail = "sdb.staff@gmail.com",
-            isDevAccount = false
+            userEmail = "sdb.staff@gmail.com"
         )
         assertNull(afterDeleteIdentity.photoUrl)
         assertEquals("D", afterDeleteIdentity.initials)

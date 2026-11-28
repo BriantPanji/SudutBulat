@@ -149,7 +149,6 @@ fun computeOwnerDerivedState(
     val sortedOutlets = sortOutletItems(rankedByRevenue, raw.outletSortField, raw.outletSortDirection)
 
     val staffList = activeUsers
-        .filter { it.role != Role.DEV }
         .map { user ->
             val assignedOutlet = user.outletId?.let { outletMap[it] }
             StaffItemUi(

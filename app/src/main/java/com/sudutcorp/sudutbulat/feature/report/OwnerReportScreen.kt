@@ -77,7 +77,6 @@ fun OwnerReportScreen(
     uiState: OwnerUiState = OwnerUiState(),
     reportSummary: ReportPeriodSummaryUi = defaultReportPeriodSummary(),
     onEvent: (OwnerUiEvent) -> Unit = {},
-    isDevMode: Boolean = false,
     unreadNotificationCount: Int = 0,
     onNotificationClick: () -> Unit = {},
     onSeeDetailClick: (String) -> Unit = {},
@@ -87,7 +86,6 @@ fun OwnerReportScreen(
         modifier = modifier,
         uiState = uiState,
         reportSummary = reportSummary,
-        isDevMode = isDevMode,
         unreadNotificationCount = unreadNotificationCount,
         onEvent = onEvent,
         onNotificationClick = onNotificationClick,
@@ -101,7 +99,6 @@ fun OwnerReportContent(
     modifier: Modifier = Modifier,
     uiState: OwnerUiState = OwnerUiState(),
     reportSummary: ReportPeriodSummaryUi = defaultReportPeriodSummary(),
-    isDevMode: Boolean = false,
     unreadNotificationCount: Int = 0,
     onEvent: (OwnerUiEvent) -> Unit = {},
     onNotificationClick: () -> Unit = {},
@@ -158,7 +155,7 @@ fun OwnerReportContent(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         SBPageHeader(
-            eyebrow = if (isDevMode) "Owner • Mode DEV" else "Owner",
+            eyebrow = "Owner",
             title = if (uiState.reportTabMode == ReportTabMode.SUMMARY) "Laporan" else "Daftar laporan",
             unreadNotificationCount = unreadNotificationCount,
             onNotificationClick = onNotificationClick

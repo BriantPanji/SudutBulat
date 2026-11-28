@@ -1,9 +1,5 @@
 package com.sudutcorp.sudutbulat.feature.home
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,17 +19,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,7 +52,6 @@ import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.formatDecimal
 import com.sudutcorp.sudutbulat.data.model.DistributionType
 import com.sudutcorp.sudutbulat.data.model.Outlet
-import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.feature.distribution.AdditionalDistributionSubTab
 import com.sudutcorp.sudutbulat.feature.distribution.ApproveDistributionMethodDialog
 import com.sudutcorp.sudutbulat.feature.distribution.DistributionCardRow
@@ -93,7 +83,6 @@ fun WarehouseHomeScreen(
     uiState: WarehouseUiState = WarehouseUiState(),
     effects: Flow<WarehouseUiEffect> = emptyFlow(),
     onEvent: (WarehouseUiEvent) -> Unit = {},
-    isDevMode: Boolean = false,
     unreadNotificationCount: Int = 0,
     onNotificationClick: () -> Unit = {},
     onOpenCatalogTab: () -> Unit = {},
@@ -141,7 +130,7 @@ fun WarehouseHomeScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SBPageHeader(
-                eyebrow = if (isDevMode) "Dashboard Gudang • Mode DEV" else "Dashboard Gudang",
+                eyebrow = "Dashboard Gudang",
                 title = "Halo, $firstName",
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onNotificationClick
@@ -1082,131 +1071,5 @@ private fun RecentActivityRow(
                 color = SBColor.Grey_400
             )
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WarehouseRoleBottomSheet(
-    selectedRole: Role,
-    onDismiss: () -> Unit,
-    onRoleSelected: (Role) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState()
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Lihat sebagai", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = SBColor.Grey_700)
-                Text("Berpindah peran untuk meninjau sistem (Mode DEV)", fontSize = 13.sp, color = SBColor.Grey_500)
-            }
-
-            RoleOptionItem(
-                title = "Owner",
-                subtitle = "Pantau bisnis & laporan",
-                isSelected = selectedRole == Role.OWNER,
-                iconRes = R.drawable.ic_wallet,
-                onClick = { onRoleSelected(Role.OWNER) }
-            )
-
-            RoleOptionItem(
-                title = "Admin Gudang",
-                subtitle = "Kelola stok & distribusi",
-                isSelected = selectedRole == Role.WAREHOUSE,
-                iconRes = R.drawable.ic_truck,
-                onClick = { onRoleSelected(Role.WAREHOUSE) }
-            )
-
-            RoleOptionItem(
-                title = "Staf Outlet",
-                subtitle = "Operasional outlet harian",
-                isSelected = selectedRole == Role.OUTLET,
-                iconRes = R.drawable.ic_store,
-                onClick = { onRoleSelected(Role.OUTLET) }
-            )
-        }
-    }
-}
-
-@Composable
-fun RoleOptionItem(
-    title: String,
-    subtitle: String,
-    isSelected: Boolean,
-    iconRes: Int,
-    onClick: () -> Unit
-) {
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.02f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "RoleOptionScale"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) SBColor.Primary_400 else SBColor.Grey_100,
-        label = "RoleOptionBorder"
-    )
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) SBColor.Primary_100.copy(alpha = 0.5f) else Color.White,
-        label = "RoleOptionBg"
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(16.dp)
-            )
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = if (isSelected) SBColor.Primary_100 else SBColor.Secondary_100
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painterResource(iconRes),
-                    contentDescription = null,
-                    tint = if (isSelected) SBColor.Primary_550 else SBColor.Secondary_500,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = SBColor.Grey_700)
-            Text(subtitle, fontSize = 12.sp, color = SBColor.Grey_500)
-        }
-        RadioButton(
-            selected = isSelected,
-            onClick = onClick
-        )
     }
 }

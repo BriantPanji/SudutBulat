@@ -68,13 +68,12 @@ sealed interface ProfileUiEffect {
 
 /**
  * Resolves the active user's profile identity (name, email, role label, photo URL, and 1-or-2 word initials)
- * from Firestore users + local overrides with deterministic fallback for seeded/dev accounts.
+ * from Firestore users + local overrides with deterministic fallback for seeded accounts.
  */
 fun resolveProfileIdentity(
     state: ProfileUiState,
     userRole: Role,
     userEmail: String?,
-    isDevAccount: Boolean,
     ownerFallbackName: String = "Owner",
     ownerFallbackEmail: String = "sdb.owner@gmail.com"
 ): ProfileIdentityUi {
@@ -82,30 +81,18 @@ fun resolveProfileIdentity(
     val matchedByEmail = cleanEmail?.let { email ->
         state.users.firstOrNull { it.email.equals(email, ignoreCase = true) }
     }
-    val matchedByRole = when {
-        isDevAccount -> state.users.firstOrNull { it.role == Role.DEV || it.id == "dev" }
-        else -> state.users.firstOrNull { it.role == userRole }
-    }
-    val matchedUser = if (isDevAccount) {
-        matchedByEmail?.takeIf { it.role == Role.DEV } ?: matchedByRole
-    } else {
-        matchedByEmail?.takeIf { it.role == userRole } ?: matchedByRole ?: matchedByEmail
-    }
+    val matchedByRole = state.users.firstOrNull { it.role == userRole }
+    val matchedUser = matchedByEmail?.takeIf { it.role == userRole } ?: matchedByRole ?: matchedByEmail
 
-    val defaultUserId = when {
-        isDevAccount -> "dev"
-        userRole == Role.DEV -> "dev"
-        userRole == Role.OWNER -> "owner"
-        userRole == Role.WAREHOUSE -> "gudang"
-        userRole == Role.OUTLET -> "staff"
-        else -> "owner"
+    val defaultUserId = when (userRole) {
+        Role.OWNER -> "owner"
+        Role.WAREHOUSE -> "gudang"
+        Role.OUTLET -> "staff"
     }
     val resolvedUserId = matchedUser?.id?.takeIf { it.isNotBlank() } ?: defaultUserId
 
     val rawDisplayName = when {
-        isDevAccount -> matchedUser?.name?.takeIf { it.isNotBlank() } ?: "Developer SDB"
         matchedUser != null && matchedUser.name.isNotBlank() -> matchedUser.name
-        userRole == Role.DEV -> "Developer SDB"
         userRole == Role.OWNER -> ownerFallbackName.ifBlank { "Owner" }
         userRole == Role.WAREHOUSE -> "Budi Santoso"
         userRole == Role.OUTLET -> "Dimas Pratama"
@@ -115,19 +102,13 @@ fun resolveProfileIdentity(
 
     val resolvedEmail = cleanEmail
         ?: matchedUser?.email?.takeIf { it.isNotBlank() }
-        ?: when {
-            isDevAccount || userRole == Role.DEV -> "sdb.dev@gmail.com"
-            userRole == Role.OWNER -> ownerFallbackEmail.ifBlank { "sdb.owner@gmail.com" }
-            userRole == Role.WAREHOUSE -> "sdb.gudang@gmail.com"
-            userRole == Role.OUTLET -> "sdb.staff@gmail.com"
-            else -> "sdb.owner@gmail.com"
+        ?: when (userRole) {
+            Role.OWNER -> ownerFallbackEmail.ifBlank { "sdb.owner@gmail.com" }
+            Role.WAREHOUSE -> "sdb.gudang@gmail.com"
+            Role.OUTLET -> "sdb.staff@gmail.com"
         }
 
-    val roleLabel = if (isDevAccount) {
-        "Developer (${userRole.displayName})"
-    } else {
-        userRole.displayName
-    }
+    val roleLabel = userRole.displayName
 
     val hasLocalOverride = state.localPhotoOverrides.containsKey(resolvedUserId)
     val resolvedPhotoUrl = if (hasLocalOverride) {

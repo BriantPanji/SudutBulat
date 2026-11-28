@@ -39,7 +39,7 @@ AI **DILARANG** membuat asumsi atau menambahkan fitur berikut:
 
 ## 3. Role-Based Access Control (RBAC) & Alur Kerja
 
-Aplikasi memiliki **3 Role Bisnis Utama** ditambah **1 Role Developer (`DEV`)** untuk keperluan pengujian/demo:
+Aplikasi memiliki **3 Role Bisnis**:
 
 ### 3.1. Owner (`Role.OWNER`) — Superadmin & Monitoring
 Owner adalah pemilik bisnis yang memiliki akses tertinggi, dengan fokus utama pada **pemantauan laporan** dan **manajemen master entitas (Outlet & Akun User)**.
@@ -76,9 +76,6 @@ Setiap akun Staf Outlet hanya bertugas pada **1 Outlet tetap (`outlet_id`)**, na
     2. **Pengeluaran Operasional Outlet (`daily_report_expenses`):** Pencatatan biaya yang dibeli mandiri oleh outlet (seperti lidi tusuk, plastik pembungkus, plastik kantong, gas LPG, minyak goreng, atau saus sambal umum non-resep khusus) beserta nominal (`amount`) dan catatan.
     3. **Kerugian / Bahan Rusak (`daily_report_damaged_materials`):** Pencatatan bahan mentah (`material_id`) yang rusak, basi, atau gagal produksi beserta jumlah (`quantity`) dan alasannya.
 
-### 3.4. Developer (`Role.DEV`) — Role Switcher (Khusus Demo/Testing)
-- Akun khusus (`sdb.dev@gmail.com` / kode `dev`) yang dapat berpindah tampilan (*workspace*) antara `OWNER`, `WAREHOUSE`, dan `OUTLET` secara instan melalui `WarehouseRoleBottomSheet` dan `AIFab`. Fitur ini harus tetap dipertahankan untuk kemudahan demo tugas besar.
-
 ---
 
 ## 4. Kontrak Skema Database (Firestore Schema Contract)
@@ -87,7 +84,7 @@ Sumber acuan: [`basedb.dbdiagram`](file:///c:/Users/FASILKOMTIUSU/panjay/SudutBu
 
 | Nama Koleksi | Model Kotlin | Deskripsi & Aturan Penting |
 | :--- | :--- | :--- |
-| `users` | `User` | `id` (PK/loginCode), `uid` (opsional, Firebase Auth UID), `name`, `email`, `username`, `role` (`DEV`, `OWNER`, `WAREHOUSE`, `OUTLET`), `outlet_id` (nullable, wajib terisi untuk `OUTLET`), `is_active`. |
+| `users` | `User` | `id` (PK/loginCode), `uid` (opsional, Firebase Auth UID), `name`, `email`, `username`, `role` (`OWNER`, `WAREHOUSE`, `OUTLET`), `outlet_id` (nullable, wajib terisi untuk `OUTLET`), `is_active`. |
 | `outlets` | `Outlet` | `id`, `name`, `address`, `coordinate` (`GeoPoint`), `is_active`, `is_open`, `open_time`, `close_time`, `daily_target`, `routine_preset` (array `{ material_id, quantity }` untuk auto-fill distribusi rutin per outlet, diatur oleh Owner/Gudang), serta cache ringkasan harian (`total_revenue`, `total_pieces_sold`, `target_percentage`). |
 | `materials` | `Material` | Katalog bahan mentah/stok: `id`, `name` (unik), `cost` (Long $\ge 0$), `unit` (`PCS`, `GR`, `ML`, `UNIT`), `is_active`. **Tidak menyimpan stok gudang.** |
 | `products` | `Product` | Katalog barang siap jual: `id`, `name` (unik), `price` (Long $\ge 0$), `sale_type` (`satuan`, `bungkus`), `pcs_per_pack` (Int $\ge 1$), `is_active`. |

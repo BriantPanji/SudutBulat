@@ -173,7 +173,7 @@ open class AuthRepository(
         val loginCode = cleanLogin.lowercase()
         val mappedEmail = Role.emailForLoginCode(loginCode)
 
-        // If loginCode is a known code (admin, dev, gudang, owner, staff), sign in to FirebaseAuth first
+        // If loginCode is a known code (admin, gudang, owner, staff), sign in to FirebaseAuth first
         // so we don't fail on unauthenticated Firestore rules or offline Firestore WatchStream before auth.
         if (mappedEmail != null) {
             signInWithEmail(

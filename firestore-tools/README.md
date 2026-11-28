@@ -81,7 +81,6 @@ npm run generate:daily -- reports --overwrite  # Laporan harian hari ini (timpa 
 
 1. **`outlets.seed.js`**: 4 Outlet Gerobakan Menetap (`Sudirman`, `Gajah Mada`, `Cikini`, `Tebet`).
 2. **`users.seed.js`**:
-   - `dev` (`sdb.dev@gmail.com`) — Role Developer (Role Switcher)
    - `owner` (`sdb.owner@gmail.com`) — Role Owner
    - `gudang` & `gudang2` (`sdb.gudang@gmail.com`, `sdb.gudang2@gmail.com`) — 2 Pegawai untuk 1 Gudang
    - `staff` & `staff2` — 2 Staf di Outlet Sudirman

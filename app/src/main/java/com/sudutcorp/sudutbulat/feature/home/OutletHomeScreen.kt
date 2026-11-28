@@ -73,7 +73,6 @@ fun OutletHomeScreen(
     modifier: Modifier = Modifier,
     uiState: OutletUiState = OutletUiState(),
     onEvent: (OutletUiEvent) -> Unit = {},
-    isDevMode: Boolean = false,
     unreadNotificationCount: Int = 0,
     onNotificationClick: () -> Unit = {},
     onOpenStockTab: () -> Unit = {},
@@ -86,7 +85,7 @@ fun OutletHomeScreen(
     val firstName = remember(uiState.staffName) {
         uiState.staffName.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotBlank() } ?: "Staf"
     }
-    val initials = if (isDevMode) "DV" else buildInitials(uiState.staffName)
+    val initials = buildInitials(uiState.staffName)
     val todayDistributions = remember(uiState.distributions) {
         uiState.distributions.filter { it.isToday }.take(MAX_DASHBOARD_ITEMS)
     }
@@ -126,7 +125,7 @@ fun OutletHomeScreen(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SBPageHeader(
-                eyebrow = if (isDevMode) "Dashboard Outlet • Mode DEV" else "Dashboard Outlet",
+                eyebrow = "Dashboard Outlet",
                 title = "Halo, $firstName",
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onNotificationClick

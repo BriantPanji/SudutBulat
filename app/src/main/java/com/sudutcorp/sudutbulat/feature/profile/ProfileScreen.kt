@@ -58,8 +58,6 @@ fun ProfileScreen(
     modifier: Modifier = Modifier,
     userRole: Role = Role.OWNER,
     userEmail: String? = null,
-    isDevAccount: Boolean = false,
-    onSwitchRoleClick: () -> Unit = {},
     ownerUiState: OwnerUiState = OwnerUiState(),
     profileUiState: ProfileUiState = ProfileUiState(),
     onProfileEvent: (ProfileUiEvent) -> Unit = {},
@@ -82,7 +80,6 @@ fun ProfileScreen(
         profileUiState.localPhotoOverrides,
         userRole,
         userEmail,
-        isDevAccount,
         ownerUiState.ownerName,
         ownerUiState.ownerEmail
     ) {
@@ -90,7 +87,6 @@ fun ProfileScreen(
             state = profileUiState,
             userRole = userRole,
             userEmail = userEmail,
-            isDevAccount = isDevAccount,
             ownerFallbackName = ownerUiState.ownerName,
             ownerFallbackEmail = ownerUiState.ownerEmail
         )
@@ -111,7 +107,7 @@ fun ProfileScreen(
         }
     )
 
-    val isOwnerView = userRole == Role.OWNER || userRole == Role.DEV
+    val isOwnerView = userRole == Role.OWNER
 
     Column(
         modifier = modifier
@@ -264,19 +260,6 @@ fun ProfileScreen(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (isDevAccount) {
-                ProfileMenuItem(
-                    iconRes = R.drawable.ic_user,
-                    title = "Lihat sebagai (${userRole.displayName})",
-                    iconBgColor = SBColor.Primary_100,
-                    iconTint = SBColor.Primary_550,
-                    textColor = SBColor.Primary_550,
-                    chevronTint = SBColor.Primary_550,
-                    fontWeight = FontWeight.Bold,
-                    onClick = onSwitchRoleClick
-                )
-            }
-
             ProfileMenuItem(
                 iconRes = R.drawable.ic_camera,
                 title = if (hasProfilePhoto) "Ubah foto profil" else "Buat foto profil",

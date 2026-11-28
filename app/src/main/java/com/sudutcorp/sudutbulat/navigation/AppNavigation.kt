@@ -1,7 +1,6 @@
 package com.sudutcorp.sudutbulat.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.CubicBezierEasing
@@ -11,7 +10,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,7 +61,6 @@ import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiEffect
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiEvent
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiState
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseViewModel
-import com.sudutcorp.sudutbulat.feature.home.WarehouseRoleBottomSheet
 import com.sudutcorp.sudutbulat.feature.notification.NotificationItemUi
 import com.sudutcorp.sudutbulat.feature.notification.NotificationUiEvent
 import com.sudutcorp.sudutbulat.feature.notification.NotificationViewModel
@@ -100,12 +97,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 private val SmoothSlideEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-
-private fun Role.workspaceOrder(): Int = when (this) {
-    Role.DEV, Role.OWNER -> 0
-    Role.WAREHOUSE -> 1
-    Role.OUTLET -> 2
-}
 
 /**
  * Wraps sub-screen destinations so Predictive Back & transition animations continuously
@@ -235,17 +226,11 @@ fun MainScreen(
         (context.applicationContext as? SudutBulatApplication)?.container
             ?: DefaultAppContainer(context.applicationContext)
     }
-    val isDevAccount = userRole == Role.DEV
-    var activeViewRole by rememberSaveable(userRole) {
-        mutableStateOf(if (isDevAccount) Role.OWNER else userRole)
-    }
-    var showRoleBottomSheet by rememberSaveable { mutableStateOf(false) }
-
     // Role-scoped ViewModels bound to AppRoutes.Main NavBackStackEntry lifecycle (survive rotation, clear on logout)
-    val needsOwnerVm = isDevAccount || activeViewRole == Role.OWNER || activeViewRole == Role.DEV
-    val needsWarehouseVm = isDevAccount || activeViewRole == Role.WAREHOUSE
-    val needsCatalogVm = isDevAccount || activeViewRole == Role.WAREHOUSE
-    val needsOutletVm = isDevAccount || activeViewRole == Role.OUTLET
+    val needsOwnerVm = userRole == Role.OWNER
+    val needsWarehouseVm = userRole == Role.WAREHOUSE
+    val needsCatalogVm = userRole == Role.WAREHOUSE
+    val needsOutletVm = userRole == Role.OUTLET
 
     val ownerViewModel: OwnerViewModel? =
         if (needsOwnerVm) viewModel(factory = appContainer.viewModelFactory) else null
@@ -265,10 +250,10 @@ fun MainScreen(
     val profileUiState by profileViewModel.state.collectAsStateWithLifecycle()
     val notificationUiState by notificationViewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(activeViewRole, userEmail) {
+    LaunchedEffect(userRole, userEmail) {
         notificationViewModel.onEvent(
             NotificationUiEvent.SetActiveContext(
-                role = activeViewRole,
+                role = userRole,
                 userEmail = userEmail
             )
         )
@@ -371,7 +356,7 @@ fun MainScreen(
         showQuickSnackbar(msg)
     }
 
-    val navItems = remember(activeViewRole) { getNavItemsForRole(activeViewRole) }
+    val navItems = remember(userRole) { getNavItemsForRole(userRole) }
     val onOwnerEvent: (OwnerUiEvent) -> Unit = remember(ownerViewModel) {
         { event -> ownerViewModel?.onEvent(event) }
     }
@@ -389,8 +374,8 @@ fun MainScreen(
     }
     val onHandleNotificationClick: (NotificationItemUi) -> Unit = { notif ->
         onNotificationEvent(NotificationUiEvent.MarkAsRead(notif.id))
-        when (activeViewRole) {
-            Role.OWNER, Role.DEV -> {
+        when (userRole) {
+            Role.OWNER -> {
                 if (!notif.targetReportId.isNullOrBlank()) {
                     nestedNavController.navigateSingle(
                         OwnerSubRoutes.DetailReport(
@@ -513,63 +498,39 @@ fun MainScreen(
                 },
                 floatingActionButton = { AIFab() }
             ) { innerPadding ->
-                AnimatedContent(
-                    targetState = activeViewRole,
-                    transitionSpec = {
-                        val forward = targetState.workspaceOrder() >= initialState.workspaceOrder()
-                        val direction = if (forward) 1 else -1
-                        val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                            durationMillis = 300,
-                            easing = SmoothSlideEasing
-                        )
-
-                        slideInHorizontally(animationSpec = slideSpec) { fullWidth ->
-                            direction * fullWidth
-                        } togetherWith slideOutHorizontally(animationSpec = slideSpec) { fullWidth ->
-                            -direction * (fullWidth / 4)
-                        }
-                    },
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
-                    label = "RoleWorkspaceTransition"
-                ) { targetRole ->
-                    HorizontalPager(
-                        state = pagerState,
-                        beyondViewportPageCount = 1,
-                        modifier = Modifier.fillMaxSize()
-                    ) { pageIndex ->
-                        RoleTabContent(
-                            role = targetRole,
-                            pageIndex = pageIndex,
-                            navController = nestedNavController,
-                            onLogout = onLogout,
-                            userEmail = userEmail,
-                            isDevAccount = isDevAccount,
-                            onOpenRoleSwitcher = {
-                                if (isDevAccount) showRoleBottomSheet = true
-                            },
-                            ownerUiState = ownerUiState,
-                            reportSummary = currentReportSummary,
-                            onOwnerEvent = onOwnerEvent,
-                            warehouseUiState = warehouseUiState,
-                            warehouseEffects = warehouseViewModel?.effects ?: emptyFlow(),
-                            onWarehouseEvent = onWarehouseEvent,
-                            catalogUiState = catalogUiState,
-                            catalogEffects = catalogViewModel?.effects ?: emptyFlow(),
-                            onCatalogEvent = { event -> catalogViewModel?.onEvent(event) },
-                            outletUiState = outletUiState,
-                            outletEffects = outletViewModel?.effects ?: emptyFlow(),
-                            onOutletEvent = { event -> outletViewModel?.onEvent(event) },
-                            profileUiState = profileUiState,
-                            onProfileEvent = onProfileEvent,
-                            unreadNotificationCount = notificationUiState.unreadCount,
-                            onOpenNotifications = onOpenNotifications,
-                            onUpdatePassword = appContainer.authRepository::updatePassword,
-                            onShowMessage = onShowMessage,
-                            onSelectTab = onSelectTab
-                        )
-                    }
+                        .padding(innerPadding)
+                ) { pageIndex ->
+                    RoleTabContent(
+                        role = userRole,
+                        pageIndex = pageIndex,
+                        navController = nestedNavController,
+                        onLogout = onLogout,
+                        userEmail = userEmail,
+                        ownerUiState = ownerUiState,
+                        reportSummary = currentReportSummary,
+                        onOwnerEvent = onOwnerEvent,
+                        warehouseUiState = warehouseUiState,
+                        warehouseEffects = warehouseViewModel?.effects ?: emptyFlow(),
+                        onWarehouseEvent = onWarehouseEvent,
+                        catalogUiState = catalogUiState,
+                        catalogEffects = catalogViewModel?.effects ?: emptyFlow(),
+                        onCatalogEvent = { event -> catalogViewModel?.onEvent(event) },
+                        outletUiState = outletUiState,
+                        outletEffects = outletViewModel?.effects ?: emptyFlow(),
+                        onOutletEvent = { event -> outletViewModel?.onEvent(event) },
+                        profileUiState = profileUiState,
+                        onProfileEvent = onProfileEvent,
+                        unreadNotificationCount = notificationUiState.unreadCount,
+                        onOpenNotifications = onOpenNotifications,
+                        onUpdatePassword = appContainer.authRepository::updatePassword,
+                        onShowMessage = onShowMessage,
+                        onSelectTab = onSelectTab
+                    )
                 }
             }
         }
@@ -580,7 +541,6 @@ fun MainScreen(
                     navController = nestedNavController,
                     uiState = ownerUiState,
                     onEvent = onOwnerEvent,
-                    isDevMode = isDevAccount,
                     unreadNotificationCount = notificationUiState.unreadCount,
                     onNotificationClick = onOpenNotifications,
                     onOutletClick = { outletId ->
@@ -736,7 +696,7 @@ fun MainScreen(
                     uiState = routeCatalogState,
                     effects = routeCatalogVm.effects,
                     onEvent = routeCatalogVm::onEvent,
-                    roleEyebrow = if (activeViewRole == Role.WAREHOUSE) "Admin Gudang" else "Owner",
+                    roleEyebrow = if (userRole == Role.WAREHOUSE) "Admin Gudang" else "Owner",
                     unreadNotificationCount = notificationUiState.unreadCount,
                     onNotificationClick = onOpenNotifications,
                     isStandaloneScreen = true,
@@ -753,7 +713,7 @@ fun MainScreen(
                 OwnerNotificationScreen(
                     navController = nestedNavController,
                     uiState = notificationUiState,
-                    roleEyebrow = if (activeViewRole == Role.OUTLET) outletEyebrow else null,
+                    roleEyebrow = if (userRole == Role.OUTLET) outletEyebrow else null,
                     onEvent = onNotificationEvent,
                     onNotificationClick = onHandleNotificationClick
                 )
@@ -772,19 +732,8 @@ fun MainScreen(
         }
     }
 
-    if (isDevAccount && showRoleBottomSheet) {
-        WarehouseRoleBottomSheet(
-            selectedRole = activeViewRole,
-            onDismiss = { showRoleBottomSheet = false },
-            onRoleSelected = { chosenRole ->
-                activeViewRole = chosenRole
-                showRoleBottomSheet = false
-            }
-        )
-    }
-
     OutletArrivedReminderHost(
-        isEnabled = activeViewRole == Role.OUTLET,
+        isEnabled = userRole == Role.OUTLET,
         arrivedDistributions = outletUiState.arrivedDistributions,
         onConfirmNow = { distId ->
             outletViewModel?.onEvent(OutletUiEvent.OpenConfirmDistribution(distId))

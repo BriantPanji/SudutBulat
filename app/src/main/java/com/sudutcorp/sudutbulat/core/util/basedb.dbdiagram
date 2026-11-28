@@ -169,7 +169,6 @@ Enum DistributionType {
 }
 
 enum UserRole {
-  DEV
   OWNER
   WAREHOUSE
   OUTLET

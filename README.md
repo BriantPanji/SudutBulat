@@ -30,9 +30,6 @@ Untuk spesifikasi lengkap, batasan domain, dan kontrak skema database, lihat [PR
   - Pengeluaran operasional mandiri outlet (gas LPG, plastik kantong/pembungkus, lidi tusuk, minyak goreng, saus sambal umum, dll).
   - Bahan mentah rusak/basi (`damaged_materials`).
 
-### 4. Developer (`DEV` - Khusus Demo/Testing)
-- Mendukung *role switcher* untuk berpindah tampilan antar role (`OWNER`, `WAREHOUSE`, `OUTLET`) saat pengujian.
-
 ## Alur Kerja Operasional
 
 1. **Setup Master Data:** Owner menyiapkan data outlet dan akun pegawai; Gudang/Owner menyiapkan katalog bahan mentah dan produk.

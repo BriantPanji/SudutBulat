@@ -92,10 +92,10 @@ data class NavItem(
 )
 
 private val OwnerNavItems = listOf(
-    NavItem("Beranda", R.drawable.ic_home, listOf(Role.OWNER, Role.DEV), TabRoutes.Home),
-    NavItem("Outlet", R.drawable.ic_store, listOf(Role.OWNER, Role.DEV), TabRoutes.Outlet),
-    NavItem("Laporan", R.drawable.ic_bar_chart, listOf(Role.OWNER, Role.DEV), TabRoutes.OwnerReport),
-    NavItem("Profil", R.drawable.ic_user, listOf(Role.OWNER, Role.DEV), TabRoutes.Profile)
+    NavItem("Beranda", R.drawable.ic_home, listOf(Role.OWNER), TabRoutes.Home),
+    NavItem("Outlet", R.drawable.ic_store, listOf(Role.OWNER), TabRoutes.Outlet),
+    NavItem("Laporan", R.drawable.ic_bar_chart, listOf(Role.OWNER), TabRoutes.OwnerReport),
+    NavItem("Profil", R.drawable.ic_user, listOf(Role.OWNER), TabRoutes.Profile)
 )
 
 private val WarehouseNavItems = listOf(
@@ -113,7 +113,7 @@ private val OutletNavItems = listOf(
 )
 
 fun getNavItemsForRole(role: Role): List<NavItem> = when (role) {
-    Role.DEV, Role.OWNER -> OwnerNavItems
+    Role.OWNER -> OwnerNavItems
     Role.WAREHOUSE -> WarehouseNavItems
     Role.OUTLET -> OutletNavItems
 }
@@ -125,8 +125,6 @@ fun RoleTabContent(
     navController: NavHostController,
     onLogout: () -> Unit,
     userEmail: String? = null,
-    isDevAccount: Boolean = false,
-    onOpenRoleSwitcher: () -> Unit = {},
     ownerUiState: OwnerUiState = OwnerUiState(),
     reportSummary: ReportPeriodSummaryUi = defaultReportPeriodSummary(),
     onOwnerEvent: (OwnerUiEvent) -> Unit = {},
@@ -150,12 +148,10 @@ fun RoleTabContent(
     onSelectTab: (Int) -> Unit = {}
 ) {
     when (role) {
-        Role.DEV,
         Role.OWNER -> when (pageIndex) {
             0 -> HomeScreen(
                 navController = navController,
                 uiState = ownerUiState,
-                isDevMode = isDevAccount,
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onOpenNotifications,
                 onSeeAllOutletsClick = {
@@ -207,7 +203,6 @@ fun RoleTabContent(
                 navController = navController,
                 uiState = ownerUiState,
                 onEvent = onOwnerEvent,
-                isDevMode = isDevAccount,
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onOpenNotifications,
                 onOutletClick = { outletId ->
@@ -234,7 +229,6 @@ fun RoleTabContent(
                 uiState = ownerUiState,
                 reportSummary = reportSummary,
                 onEvent = onOwnerEvent,
-                isDevMode = isDevAccount,
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onOpenNotifications,
                 onSeeDetailClick = { period ->
@@ -249,8 +243,6 @@ fun RoleTabContent(
                 onLogout = onLogout,
                 userRole = role,
                 userEmail = userEmail,
-                isDevAccount = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
                 ownerUiState = ownerUiState,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
@@ -281,7 +273,6 @@ fun RoleTabContent(
                 uiState = warehouseUiState,
                 effects = warehouseEffects,
                 onEvent = onWarehouseEvent,
-                isDevMode = isDevAccount,
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onOpenNotifications,
                 onOpenCatalogTab = { onSelectTab(1) },
@@ -309,8 +300,6 @@ fun RoleTabContent(
                 onLogout = onLogout,
                 userRole = role,
                 userEmail = userEmail,
-                isDevAccount = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
                 unreadNotificationCount = unreadNotificationCount,
@@ -324,7 +313,6 @@ fun RoleTabContent(
                 navController = navController,
                 uiState = outletUiState,
                 onEvent = onOutletEvent,
-                isDevMode = isDevAccount,
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onOpenNotifications,
                 onOpenStockTab = { onSelectTab(1) },
@@ -335,7 +323,6 @@ fun RoleTabContent(
                 uiState = outletUiState,
                 effects = outletEffects,
                 onEvent = onOutletEvent,
-                isDevMode = isDevAccount,
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onOpenNotifications
             )
@@ -344,7 +331,6 @@ fun RoleTabContent(
                 uiState = outletUiState,
                 effects = outletEffects,
                 onEvent = onOutletEvent,
-                isDevMode = isDevAccount,
                 unreadNotificationCount = unreadNotificationCount,
                 onNotificationClick = onOpenNotifications
             )
@@ -353,8 +339,6 @@ fun RoleTabContent(
                 onLogout = onLogout,
                 userRole = role,
                 userEmail = userEmail,
-                isDevAccount = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
                 unreadNotificationCount = unreadNotificationCount,

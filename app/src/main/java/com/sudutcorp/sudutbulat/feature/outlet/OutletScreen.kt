@@ -66,7 +66,6 @@ fun OutletScreen(
     modifier: Modifier = Modifier,
     uiState: OwnerUiState = OwnerUiState(),
     onEvent: (OwnerUiEvent) -> Unit = {},
-    isDevMode: Boolean = false,
     unreadNotificationCount: Int = 0,
     onNotificationClick: () -> Unit = {},
     onOutletClick: (String) -> Unit = {},
@@ -133,7 +132,7 @@ fun OutletScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SBPageHeader(
-            eyebrow = if (isDevMode) "Owner • Mode DEV" else "Owner",
+            eyebrow = "Owner",
             title = headerTitle,
             unreadNotificationCount = unreadNotificationCount,
             onNotificationClick = onNotificationClick,
@@ -322,7 +321,7 @@ private fun StaffDirectoryRow(
     val subtitle = when (staff.role) {
         Role.OUTLET -> staff.outletName ?: "Belum ditugaskan ke outlet"
         Role.WAREHOUSE -> "Gudang Pusat"
-        Role.OWNER, Role.DEV -> "Pemilik Bisnis"
+        Role.OWNER -> "Pemilik Bisnis"
     }
 
     Row(

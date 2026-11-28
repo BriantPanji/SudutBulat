@@ -4,21 +4,12 @@ const COLLECTION = COLLECTIONS.USERS;
 
 /**
  * Sesuai PRD.md & AuthRepository.kt:
- * - ID dokumen adalah loginCode (dev, owner, gudang, gudang2, staff, staff2, dst.)
- * - Role disimpan lowercase ("dev", "owner", "warehouse", "outlet") sesuai @PropertyName di Role.kt
+ * - ID dokumen adalah loginCode (owner, gudang, gudang2, staff, staff2, dst.)
+ * - Role disimpan lowercase ("owner", "warehouse", "outlet") sesuai @PropertyName di Role.kt
  * - Gudang hanya ada 1 secara fisik, tetapi memiliki >= 2 pegawai (gudang & gudang2)
  * - Setiap staf outlet hanya bertugas di 1 outlet_id, namun 1 outlet bisa memiliki beberapa staf (staff & staff2 di outlet_sudirman)
  */
 const data = [
-  {
-    id: "dev",
-    name: "Developer SudutBulat",
-    email: "sdb.dev@gmail.com",
-    username: "dev",
-    role: "dev",
-    outlet_id: null,
-    is_active: true,
-  },
   {
     id: "owner",
     name: "Hendra Wijaya (Owner)",
