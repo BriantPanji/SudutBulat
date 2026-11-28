@@ -2,6 +2,7 @@ package com.sudutcorp.sudutbulat.feature.profile
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -68,7 +69,8 @@ class ProfilePhotoLauncherController(
 fun rememberProfilePhotoLauncher(
     onPhotoReady: (jpegBytes: ByteArray) -> Unit,
     onError: (String) -> Unit,
-    targetSizePx: Int = ProfileImageProcessor.TARGET_AVATAR_PX
+    targetSizePx: Int = ProfileImageProcessor.TARGET_AVATAR_PX,
+    enableCrop: Boolean = false
 ): ProfilePhotoLauncherController {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -76,21 +78,67 @@ fun rememberProfilePhotoLauncher(
     val currentOnError by rememberUpdatedState(onError)
 
     var pendingCameraUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    var cropPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isCropping by remember { mutableStateOf(false) }
 
-    val handleCapturedOrPickedUri: (Uri) -> Unit = remember(context, coroutineScope, targetSizePx) {
+    val handleCapturedOrPickedUri: (Uri) -> Unit = remember(context, coroutineScope, targetSizePx, enableCrop) {
         { uri ->
             coroutineScope.launch {
-                ProfileImageProcessor.processUriToJpegBytes(context, uri, targetSizePx)
-                    .onSuccess { jpegBytes ->
-                        currentOnPhotoReady(jpegBytes)
-                    }
-                    .onFailure { err ->
-                        val msg = err.localizedMessage?.takeIf { it.isNotBlank() }
-                            ?: "Gagal memproses foto."
-                        currentOnError(msg)
-                    }
+                if (enableCrop) {
+                    ProfileImageProcessor.decodeOrientedBitmapFromUri(context, uri)
+                        .onSuccess { bitmap ->
+                            cropPreviewBitmap = bitmap
+                        }
+                        .onFailure { err ->
+                            val msg = err.localizedMessage?.takeIf { it.isNotBlank() }
+                                ?: "Gagal membaca foto dari perangkat."
+                            currentOnError(msg)
+                        }
+                } else {
+                    ProfileImageProcessor.processUriToJpegBytes(context, uri, targetSizePx)
+                        .onSuccess { jpegBytes ->
+                            currentOnPhotoReady(jpegBytes)
+                        }
+                        .onFailure { err ->
+                            val msg = err.localizedMessage?.takeIf { it.isNotBlank() }
+                                ?: "Gagal memproses foto."
+                            currentOnError(msg)
+                        }
+                }
             }
         }
+    }
+
+    val activeCropBitmap = cropPreviewBitmap
+    if (enableCrop && activeCropBitmap != null) {
+        ProfilePhotoCropDialog(
+            sourceBitmap = activeCropBitmap,
+            isProcessing = isCropping,
+            onDismiss = {
+                if (!isCropping) {
+                    cropPreviewBitmap = null
+                }
+            },
+            onConfirmCrop = { cropRect ->
+                isCropping = true
+                coroutineScope.launch {
+                    ProfileImageProcessor.cropAndCompressSquare(
+                        source = activeCropBitmap,
+                        cropRect = cropRect,
+                        targetSizePx = targetSizePx
+                    ).onSuccess { jpegBytes ->
+                        isCropping = false
+                        cropPreviewBitmap = null
+                        currentOnPhotoReady(jpegBytes)
+                    }.onFailure { err ->
+                        isCropping = false
+                        val msg = err.localizedMessage?.takeIf { it.isNotBlank() }
+                            ?: "Gagal memotong foto."
+                        currentOnError(msg)
+                    }
+                }
+            }
+        )
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(

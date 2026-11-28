@@ -104,7 +104,8 @@ fun ProfileScreen(
         },
         onError = { errorMsg ->
             onProfileEvent(ProfileUiEvent.PhotoProcessFailed(errorMsg))
-        }
+        },
+        enableCrop = true
     )
 
     val isOwnerView = userRole == Role.OWNER
@@ -260,12 +261,6 @@ fun ProfileScreen(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            ProfileMenuItem(
-                iconRes = R.drawable.ic_camera,
-                title = if (hasProfilePhoto) "Ubah foto profil" else "Buat foto profil",
-                valueText = if (hasProfilePhoto) "Foto aktif" else "Inisial (${identity.initials})",
-                onClick = { onProfileEvent(ProfileUiEvent.OpenPhotoOptionsSheet) }
-            )
             ProfileMenuItem(
                 iconRes = R.drawable.ic_lock,
                 title = "Keamanan & kata sandi",

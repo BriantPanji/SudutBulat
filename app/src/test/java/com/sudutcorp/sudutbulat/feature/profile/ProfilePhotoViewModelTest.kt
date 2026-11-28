@@ -196,4 +196,46 @@ class ProfilePhotoViewModelTest {
         assertEquals(2, ProfileImageProcessor.calculateInSampleSize(2400, 1800, 1024))
         assertEquals(4, ProfileImageProcessor.calculateInSampleSize(4096, 3072, 1024))
     }
+
+    @Test
+    fun `calculateSquareCropRect maps pan and zoom to exact clamped 1to1 source pixel coordinates`() {
+        // 1. Landscape 2000x1000 centered at zoom=1 -> left=500, top=0, size=1000
+        val centerLandscape = ProfileImageProcessor.calculateSquareCropRect(
+            srcWidth = 2000,
+            srcHeight = 1000,
+            zoom = 1f,
+            offsetX = 0f,
+            offsetY = 0f,
+            cropBoxSizePx = 500f
+        )
+        assertEquals(500, centerLandscape.left)
+        assertEquals(0, centerLandscape.top)
+        assertEquals(1000, centerLandscape.size)
+
+        // 2. Landscape dragged right (+250px on 500px box -> baseScale=0.5) shows far-left edge
+        val pannedLeftEdge = ProfileImageProcessor.calculateSquareCropRect(
+            srcWidth = 2000,
+            srcHeight = 1000,
+            zoom = 1f,
+            offsetX = 250f,
+            offsetY = 0f,
+            cropBoxSizePx = 500f
+        )
+        assertEquals(0, pannedLeftEdge.left)
+        assertEquals(0, pannedLeftEdge.top)
+        assertEquals(1000, pannedLeftEdge.size)
+
+        // 3. Portrait 1000x2000 zoomed 2x with extreme pan clamps safely inside bounds
+        val zoomedPortrait = ProfileImageProcessor.calculateSquareCropRect(
+            srcWidth = 1000,
+            srcHeight = 2000,
+            zoom = 2f,
+            offsetX = -5000f,
+            offsetY = -5000f,
+            cropBoxSizePx = 500f
+        )
+        assertEquals(500, zoomedPortrait.size)
+        assertEquals(500, zoomedPortrait.left)
+        assertEquals(1500, zoomedPortrait.top)
+    }
 }
