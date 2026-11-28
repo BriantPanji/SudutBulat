@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.core.components.SBBottomCtaBar
+import com.sudutcorp.sudutbulat.core.components.SBOutletFilterBottomSheet
 import com.sudutcorp.sudutbulat.core.components.SBSelectField
 import com.sudutcorp.sudutbulat.core.components.SBSubHeader
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
@@ -272,7 +273,7 @@ fun CreateDistributionScreen(
     }
 
     if (showOutletPicker) {
-        OutletFilterBottomSheet(
+        SBOutletFilterBottomSheet(
             title = "Pilih outlet tujuan",
             subtitle = "Cari nama atau alamat outlet tujuan pengiriman.",
             outlets = uiState.activeOutlets,

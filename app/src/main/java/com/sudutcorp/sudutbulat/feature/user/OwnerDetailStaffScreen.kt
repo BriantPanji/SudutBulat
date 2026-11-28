@@ -51,6 +51,7 @@ import com.sudutcorp.sudutbulat.navigation.popBackStackSafe
 import com.sudutcorp.sudutbulat.core.components.SBAvatar
 import com.sudutcorp.sudutbulat.core.components.SBConfirmDialog
 import com.sudutcorp.sudutbulat.core.components.SBKeyValueRow
+import com.sudutcorp.sudutbulat.core.components.SBPhotoPreviewDialog
 import com.sudutcorp.sudutbulat.core.components.SBSectionCard
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
 import com.sudutcorp.sudutbulat.core.components.SBSubHeader
@@ -74,6 +75,7 @@ fun OwnerDetailStaffScreen(
 
     var showOutletPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showToggleActiveDialog by rememberSaveable { mutableStateOf(false) }
+    var showPhotoPreview by rememberSaveable(staff?.id) { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     Column(
@@ -113,12 +115,19 @@ fun OwnerDetailStaffScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val hasStaffPhoto = !staff.photoUrl.isNullOrBlank()
                         SBAvatar(
                             initials = staff.initials,
                             photoUrl = staff.photoUrl,
                             size = 52.dp,
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            contentDescription = "Foto profil ${staff.name}",
+                            onClick = if (hasStaffPhoto) {
+                                { showPhotoPreview = true }
+                            } else {
+                                null
+                            }
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(staff.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SBColor.Grey_700)
@@ -287,6 +296,16 @@ fun OwnerDetailStaffScreen(
                 }
             }
         }
+    }
+
+    val previewPhotoUrl = staff?.photoUrl?.takeIf { it.isNotBlank() }
+    if (showPhotoPreview && staff != null && previewPhotoUrl != null) {
+        SBPhotoPreviewDialog(
+            photoUrl = previewPhotoUrl,
+            contentDescription = "Foto profil ${staff.name}",
+            title = staff.name,
+            onDismiss = { showPhotoPreview = false }
+        )
     }
 
     if (showToggleActiveDialog && staff != null) {

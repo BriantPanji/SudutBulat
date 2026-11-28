@@ -52,6 +52,7 @@ import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.components.SBDatePickerDialog
 import com.sudutcorp.sudutbulat.core.components.SBEmptyStateCard
 import com.sudutcorp.sudutbulat.core.components.SBFilterChipRow
+import com.sudutcorp.sudutbulat.core.components.SBOutletFilterBottomSheet
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
 import com.sudutcorp.sudutbulat.core.components.SBSearchBar
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
@@ -526,7 +527,7 @@ fun DistributionScreen(
     }
 
     if (showOutletFilterSheet) {
-        OutletFilterBottomSheet(
+        SBOutletFilterBottomSheet(
             title = "Filter berdasarkan outlet",
             subtitle = "Cari nama atau alamat outlet untuk menyaring daftar distribusi.",
             outlets = if (isHistoryTab) uiState.outlets else uiState.activeOutlets,

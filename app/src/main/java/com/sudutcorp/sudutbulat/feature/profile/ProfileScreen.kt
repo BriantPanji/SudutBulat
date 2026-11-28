@@ -40,6 +40,7 @@ import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.components.SBAvatar
 import com.sudutcorp.sudutbulat.core.components.SBConfirmDialog
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
+import com.sudutcorp.sudutbulat.core.components.SBPhotoPreviewDialog
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.feature.owner.OwnerUiState
@@ -80,6 +81,7 @@ fun ProfileScreen(
     }
 
     val hasProfilePhoto = !identity.photoUrl.isNullOrBlank()
+    var showPhotoPreview by rememberSaveable(identity.userId, identity.photoUrl) { mutableStateOf(false) }
     val photoLauncher = rememberProfilePhotoLauncher(
         onPhotoReady = { jpegBytes ->
             onProfileEvent(
@@ -134,7 +136,11 @@ fun ProfileScreen(
                     contentDescription = "Foto profil ${identity.displayName}",
                     onClick = {
                         if (!profileUiState.isPhotoUpdating) {
-                            onProfileEvent(ProfileUiEvent.OpenPhotoOptionsSheet)
+                            if (hasProfilePhoto) {
+                                showPhotoPreview = true
+                            } else {
+                                onProfileEvent(ProfileUiEvent.OpenPhotoOptionsSheet)
+                            }
                         }
                     }
                 )
@@ -263,6 +269,16 @@ fun ProfileScreen(
                 onClick = { showLogoutDialog = true }
             )
         }
+    }
+
+    val previewPhotoUrl = identity.photoUrl?.takeIf { it.isNotBlank() }
+    if (showPhotoPreview && previewPhotoUrl != null) {
+        SBPhotoPreviewDialog(
+            photoUrl = previewPhotoUrl,
+            contentDescription = "Foto profil ${identity.displayName}",
+            title = identity.displayName,
+            onDismiss = { showPhotoPreview = false }
+        )
     }
 
     if (profileUiState.showPhotoOptionsSheet) {

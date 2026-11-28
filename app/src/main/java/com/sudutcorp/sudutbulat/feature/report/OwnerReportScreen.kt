@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,14 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +51,7 @@ import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.components.SBDatePickerDialog
 import com.sudutcorp.sudutbulat.core.components.SBFilterChipRow
+import com.sudutcorp.sudutbulat.core.components.SBOutletFilterBottomSheet
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
 import com.sudutcorp.sudutbulat.core.components.SBSearchBar
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
@@ -106,7 +105,7 @@ fun OwnerReportContent(
 ) {
     val focusManager = LocalFocusManager.current
     val periods = remember { listOf("7 Hari" to "7 hari", "30 Hari" to "30 hari", "3 Bulan" to "3 bulan") }
-    var showOutletFilterMenu by rememberSaveable { mutableStateOf(false) }
+    var showOutletFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
 
     val filteredReports = remember(
@@ -139,8 +138,12 @@ fun OwnerReportContent(
         )
     }
 
-    val selectedOutletFilterName = remember(uiState.reportOutletFilterId, uiState.outletItems) {
-        uiState.outletItems.firstOrNull { it.id == uiState.reportOutletFilterId }?.name ?: "Semua outlet"
+    val selectedOutletFilterName = remember(uiState.reportOutletFilterId, uiState.outlets) {
+        uiState.reportOutletFilterId?.let { id ->
+            uiState.outlets.firstOrNull { it.id == id }?.let { outlet ->
+                if (outlet.name.startsWith("Outlet", ignoreCase = true)) outlet.name else "Outlet ${outlet.name}"
+            }
+        }
     }
 
     Column(
@@ -475,6 +478,7 @@ fun OwnerReportContent(
             }
         } else {
             val hasSelectedDate = uiState.reportSelectedDateMillis != null
+            val hasSelectedOutlet = uiState.reportOutletFilterId != null
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -486,6 +490,26 @@ fun OwnerReportContent(
                     placeholder = "Cari outlet...",
                     modifier = Modifier.weight(1f)
                 )
+
+                Surface(
+                    onClick = { showOutletFilterSheet = true },
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (hasSelectedOutlet) SBColor.Primary_100 else Color.White,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (hasSelectedOutlet) SBColor.Primary_550 else SBColor.Grey_200
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_store),
+                            contentDescription = "Filter outlet laporan",
+                            tint = if (hasSelectedOutlet) SBColor.Primary_550 else SBColor.Grey_600,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
 
                 Surface(
                     onClick = { showDatePicker = true },
@@ -508,6 +532,56 @@ fun OwnerReportContent(
                 }
             }
 
+            if (selectedOutletFilterName != null || uiState.reportSelectedDateMillis != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (selectedOutletFilterName != null) {
+                        FilterChip(
+                            selected = true,
+                            onClick = { onEvent(OwnerUiEvent.ReportOutletFilterSelected(null)) },
+                            label = {
+                                Text(
+                                    text = "$selectedOutletFilterName  ✕",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SBColor.Primary_100,
+                                selectedLabelColor = SBColor.Primary_550
+                            ),
+                            border = BorderStroke(1.dp, SBColor.Primary_200)
+                        )
+                    }
+                    uiState.reportSelectedDateMillis?.let { selectedMillis ->
+                        val selectedDateLabel = remember(selectedMillis) { formatUtcDateMillis(selectedMillis) }
+                        FilterChip(
+                            selected = true,
+                            onClick = { onEvent(OwnerUiEvent.ReportSpecificDateSelected(null)) },
+                            label = {
+                                Text(
+                                    text = "Tanggal: $selectedDateLabel  ✕",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SBColor.Primary_100,
+                                selectedLabelColor = SBColor.Primary_550
+                            ),
+                            border = BorderStroke(1.dp, SBColor.Primary_200)
+                        )
+                    }
+                }
+            }
+
             SBFilterChipRow(
                 options = reviewFilterChips,
                 selectedKey = uiState.reportReviewFilter.name,
@@ -523,88 +597,12 @@ fun OwnerReportContent(
                 onSelected = { onEvent(OwnerUiEvent.ReportDateFilterSelected(it)) }
             )
 
-            uiState.reportSelectedDateMillis?.let { selectedMillis ->
-                val selectedDateLabel = remember(selectedMillis) { formatUtcDateMillis(selectedMillis) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = true,
-                        onClick = { onEvent(OwnerUiEvent.ReportSpecificDateSelected(null)) },
-                        label = {
-                            Text(
-                                text = "Tanggal: $selectedDateLabel  ✕",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        },
-                        shape = RoundedCornerShape(9.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = SBColor.Primary_100,
-                            selectedLabelColor = SBColor.Primary_550
-                        ),
-                        border = BorderStroke(1.dp, SBColor.Primary_200)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("${filteredReports.size} laporan ditemukan", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SBColor.Grey_700)
-
-                Box {
-                    TextButton(
-                        onClick = { showOutletFilterMenu = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Text("$selectedOutletFilterName ▾", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SBColor.Primary_550)
-                    }
-
-                    DropdownMenu(
-                        expanded = showOutletFilterMenu,
-                        onDismissRequest = { showOutletFilterMenu = false },
-                        modifier = Modifier.width(210.dp).background(Color.White),
-                        shape = RoundedCornerShape(14.dp),
-                        containerColor = Color.White
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "Semua outlet",
-                                    fontSize = 14.sp,
-                                    fontWeight = if (uiState.reportOutletFilterId == null) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (uiState.reportOutletFilterId == null) SBColor.Primary_550 else SBColor.Grey_700
-                                )
-                            },
-                            onClick = {
-                                onEvent(OwnerUiEvent.ReportOutletFilterSelected(null))
-                                showOutletFilterMenu = false
-                            }
-                        )
-                        uiState.outletItems.forEach { outlet ->
-                            val isChosen = uiState.reportOutletFilterId == outlet.id
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = outlet.displayName,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isChosen) SBColor.Primary_550 else SBColor.Grey_700
-                                    )
-                                },
-                                onClick = {
-                                    onEvent(OwnerUiEvent.ReportOutletFilterSelected(outlet.id))
-                                    showOutletFilterMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
-            }
+            Text(
+                text = "${filteredReports.size} laporan ditemukan",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = SBColor.Grey_700
+            )
 
             if (filteredReports.isEmpty()) {
                 OutlinedCard(
@@ -630,6 +628,21 @@ fun OwnerReportContent(
                 }
             }
         }
+    }
+
+    if (showOutletFilterSheet) {
+        SBOutletFilterBottomSheet(
+            title = "Filter berdasarkan outlet",
+            subtitle = "Cari nama atau alamat outlet untuk menyaring daftar laporan.",
+            outlets = uiState.outlets,
+            selectedOutletId = uiState.reportOutletFilterId,
+            showAllOption = true,
+            onDismiss = { showOutletFilterSheet = false },
+            onSelectOutlet = { chosenId ->
+                onEvent(OwnerUiEvent.ReportOutletFilterSelected(chosenId))
+                showOutletFilterSheet = false
+            }
+        )
     }
 
     if (showDatePicker) {
