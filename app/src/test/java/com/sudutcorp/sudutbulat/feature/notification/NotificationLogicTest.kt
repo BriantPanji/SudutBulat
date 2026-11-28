@@ -1,15 +1,44 @@
 package com.sudutcorp.sudutbulat.feature.notification
 
 import com.google.firebase.Timestamp
+import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.local.InMemoryNotificationToastStore
 import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.User
+import com.sudutcorp.sudutbulat.data.remote.UserRemoteDataSource
+import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
+import com.sudutcorp.sudutbulat.data.repository.UserRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NotificationLogicTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun filterNotificationsForContext_isolatesByRoleUserAndOutlet() {
@@ -113,5 +142,85 @@ class NotificationLogicTest {
         val thirdBatch = selectVisibleToasts(unreadAfterRead, shownIds, secondBatch, maxToasts = 3)
         assertEquals(listOf("n3", "n4", "n5"), thirdBatch.map { it.id })
         assertTrue(thirdBatch.size <= MAX_VISIBLE_NOTIFICATION_TOASTS)
+    }
+
+    @Test
+    fun notificationViewModel_persistsShownToastsAcrossRestartEvenWhenUnread() = runTest {
+        val notificationsFlow = MutableStateFlow(
+            listOf(
+                AppNotification(
+                    id = "notif_1",
+                    title = "Laporan perlu ditinjau",
+                    description = "Anomali pengeluaran",
+                    type = NotificationType.REPORT_ANOMALY,
+                    recipientRole = Role.OWNER,
+                    isRead = false,
+                    createdAt = Timestamp(200, 0)
+                ),
+                AppNotification(
+                    id = "notif_2",
+                    title = "Outlet Sudirman buka",
+                    description = "Status berubah",
+                    type = NotificationType.OUTLET_STATUS_CHANGED,
+                    recipientRole = Role.OWNER,
+                    isRead = false,
+                    createdAt = Timestamp(100, 0)
+                )
+            )
+        )
+        val usersFlow = MutableStateFlow<List<User>>(emptyList())
+        val fakeNotifRepo = object : NotificationRepository() {
+            override fun getNotificationsFlow(): Flow<List<AppNotification>> = notificationsFlow
+            override suspend fun markAsRead(notificationId: String): Result<Unit> = Result.success(Unit)
+            override suspend fun markAllAsRead(notificationIds: List<String>): Result<Unit> = Result.success(Unit)
+        }
+        val fakeUserRepo = UserRepository(
+            object : UserRemoteDataSource(firestore = null) {
+                override fun getAllUsersFlow(): Flow<List<User>> = usersFlow
+            }
+        )
+        val fakeAuthRepo = AuthRepository()
+        val persistentLocalStore = InMemoryNotificationToastStore()
+
+        // First app session: both unread notifications appear as toasts and get saved locally
+        val vm1 = NotificationViewModel(
+            notificationRepository = fakeNotifRepo,
+            userRepository = fakeUserRepo,
+            authRepository = fakeAuthRepo,
+            toastStore = persistentLocalStore
+        )
+        vm1.onEvent(NotificationUiEvent.SetActiveContext(Role.OWNER, "sdb.owner@gmail.com"))
+        advanceUntilIdle()
+
+        assertEquals(2, vm1.state.value.unreadCount)
+        assertEquals(listOf("notif_1", "notif_2"), vm1.state.value.activeToasts.map { it.id })
+
+        // Simulate app restart (new ViewModel instance, same local store, notifications still unread in Firestore)
+        val vm2 = NotificationViewModel(
+            notificationRepository = fakeNotifRepo,
+            userRepository = fakeUserRepo,
+            authRepository = fakeAuthRepo,
+            toastStore = persistentLocalStore
+        )
+        vm2.onEvent(NotificationUiEvent.SetActiveContext(Role.OWNER, "sdb.owner@gmail.com"))
+        advanceUntilIdle()
+
+        assertEquals(2, vm2.state.value.unreadCount)
+        assertTrue(vm2.state.value.activeToasts.isEmpty())
+
+        // A brand new unread notification arrives -> only the new one is toasted
+        notificationsFlow.value = notificationsFlow.value + AppNotification(
+            id = "notif_3",
+            title = "Revisi laporan dikirim",
+            description = "Staf mengirim ulang",
+            type = NotificationType.REPORT_REVISION_SUBMITTED,
+            recipientRole = Role.OWNER,
+            isRead = false,
+            createdAt = Timestamp(300, 0)
+        )
+        advanceUntilIdle()
+
+        assertEquals(3, vm2.state.value.unreadCount)
+        assertEquals(listOf("notif_3"), vm2.state.value.activeToasts.map { it.id })
     }
 }

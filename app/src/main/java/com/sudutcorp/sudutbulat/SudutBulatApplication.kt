@@ -14,6 +14,6 @@ class SudutBulatApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         MapLibre.getInstance(this)
-        container = DefaultAppContainer()
+        container = DefaultAppContainer(applicationContext)
     }
 }

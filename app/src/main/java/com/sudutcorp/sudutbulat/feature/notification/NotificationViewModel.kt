@@ -4,12 +4,15 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.local.InMemoryNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.NotificationToastStore
 import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.User
 import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +55,12 @@ sealed interface NotificationUiEvent {
     data class MarkAsRead(val notificationId: String) : NotificationUiEvent
     data object MarkAllAsRead : NotificationUiEvent
     data class DismissToast(val notificationId: String) : NotificationUiEvent
+}
+
+internal fun buildToastScopeKey(userEmail: String?, role: Role): String {
+    val effectiveRole = if (role == Role.DEV) Role.OWNER else role
+    val normalizedEmail = userEmail?.trim()?.lowercase(Locale.ROOT)?.ifBlank { null } ?: "anon"
+    return "${normalizedEmail}_${effectiveRole.firestoreValue}"
 }
 
 internal fun filterNotificationsForContext(
@@ -110,18 +119,66 @@ internal fun selectVisibleToasts(
 class NotificationViewModel(
     private val notificationRepository: NotificationRepository,
     private val userRepository: UserRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val toastStore: NotificationToastStore = InMemoryNotificationToastStore()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NotificationUiState())
     val state: StateFlow<NotificationUiState> = _state.asStateFlow()
 
-    // Track toast IDs already shown/dismissed per role session so users aren't spammed repeatedly.
-    private val shownToastIdsByRole = mutableMapOf<Role, MutableSet<String>>()
+    // In-memory cache merged with DataStore so rapid emissions never duplicate a toast while disk write is in flight.
+    private val sessionShownIdsByScope = mutableMapOf<String, MutableSet<String>>()
+    private var persistedShownToastIds: Set<String> = emptySet()
+    private var hasLoadedPersistedToastIds: Boolean = false
+    private var activeToastScopeKey: String? = null
+    private var toastStoreJob: Job? = null
+
     private val timeFormatter = SimpleDateFormat("dd MMM, HH.mm", Locale.forLanguageTag("id-ID"))
 
     init {
+        val initialEmail = authRepository.getCurrentUserEmail()
+        _state.update { it.copy(activeUserEmail = initialEmail) }
+        restartToastStoreObserver(buildToastScopeKey(initialEmail, Role.OWNER))
         observeStreams()
+    }
+
+    private fun restartToastStoreObserver(scopeKey: String) {
+        if (activeToastScopeKey == scopeKey && toastStoreJob?.isActive == true) return
+        activeToastScopeKey = scopeKey
+        hasLoadedPersistedToastIds = false
+        persistedShownToastIds = emptySet()
+        toastStoreJob?.cancel()
+        toastStoreJob = viewModelScope.launch {
+            toastStore.observeShownToastIds(scopeKey)
+                .catch { e ->
+                    Log.e("NotificationViewModel", "Gagal memuat riwayat toast lokal", e)
+                    hasLoadedPersistedToastIds = true
+                    _state.update { recompute(it) }
+                }
+                .collect { storedIds ->
+                    persistedShownToastIds = storedIds
+                    hasLoadedPersistedToastIds = true
+                    _state.update { recompute(it) }
+                }
+        }
+    }
+
+    private fun persistShownToastIds(scopeKey: String, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val sessionSet = sessionShownIdsByScope.getOrPut(scopeKey) { mutableSetOf() }
+        val toPersist = ids.filter { it.isNotBlank() && it !in persistedShownToastIds }.toSet()
+        sessionSet.addAll(ids)
+        if (toPersist.isEmpty()) return
+        persistedShownToastIds = persistedShownToastIds + toPersist
+        viewModelScope.launch {
+            runCatching { toastStore.markToastsShown(scopeKey, toPersist) }
+                .onFailure { e -> Log.e("NotificationViewModel", "Gagal menyimpan riwayat toast lokal", e) }
+        }
+    }
+
+    private fun currentScopeKey(state: NotificationUiState = _state.value): String {
+        val email = state.activeUserEmail?.takeIf { it.isNotBlank() } ?: authRepository.getCurrentUserEmail()
+        return buildToastScopeKey(email, state.activeRole)
     }
 
     private fun observeStreams() {
@@ -151,25 +208,24 @@ class NotificationViewModel(
     fun onEvent(event: NotificationUiEvent) {
         when (event) {
             is NotificationUiEvent.SetActiveContext -> {
-                _state.update { current ->
-                    val effectiveRole = if (event.role == Role.DEV) Role.OWNER else event.role
-                    val emailChanged = current.activeUserEmail != event.userEmail
-                    val roleChanged = current.activeRole != effectiveRole
-                    if (!emailChanged && !roleChanged) {
-                        current
-                    } else {
-                        if (emailChanged) {
-                            shownToastIdsByRole.clear()
-                        }
-                        recompute(
-                            current.copy(
-                                activeRole = effectiveRole,
-                                activeUserEmail = event.userEmail,
-                                activeToasts = emptyList()
-                            )
+                val effectiveRole = if (event.role == Role.DEV) Role.OWNER else event.role
+                val resolvedEmail = event.userEmail?.takeIf { it.isNotBlank() } ?: authRepository.getCurrentUserEmail()
+                val nextScope = buildToastScopeKey(resolvedEmail, effectiveRole)
+                val current = _state.value
+                val emailChanged = current.activeUserEmail != resolvedEmail
+                val roleChanged = current.activeRole != effectiveRole
+                if (!emailChanged && !roleChanged && activeToastScopeKey == nextScope) return
+
+                _state.update {
+                    recompute(
+                        it.copy(
+                            activeRole = effectiveRole,
+                            activeUserEmail = resolvedEmail,
+                            activeToasts = emptyList()
                         )
-                    }
+                    )
                 }
+                restartToastStoreObserver(nextScope)
             }
             is NotificationUiEvent.MarkAsRead -> markAsRead(event.notificationId)
             NotificationUiEvent.MarkAllAsRead -> markAllAsRead()
@@ -178,27 +234,38 @@ class NotificationViewModel(
     }
 
     private fun dismissToast(notificationId: String) {
+        val scopeKey = currentScopeKey()
+        val newlyShownIds = mutableSetOf(notificationId)
         _state.update { current ->
-            val roleSet = shownToastIdsByRole.getOrPut(current.activeRole) { mutableSetOf() }
-            roleSet.add(notificationId)
+            val sessionSet = sessionShownIdsByScope.getOrPut(scopeKey) { mutableSetOf() }
+            sessionSet.add(notificationId)
+            val knownShown = persistedShownToastIds + sessionSet
             val remaining = current.activeToasts.filterNot { it.id == notificationId }
             val unread = current.notifications.filter { !it.isRead }
-            val nextToasts = selectVisibleToasts(
-                unreadNotifications = unread,
-                shownOrDismissedIds = roleSet,
-                currentToasts = remaining
-            )
-            nextToasts.forEach { roleSet.add(it.id) }
+            val nextToasts = if (hasLoadedPersistedToastIds) {
+                selectVisibleToasts(
+                    unreadNotifications = unread,
+                    shownOrDismissedIds = knownShown,
+                    currentToasts = remaining
+                )
+            } else {
+                emptyList()
+            }
+            nextToasts.forEach {
+                sessionSet.add(it.id)
+                newlyShownIds.add(it.id)
+            }
             current.copy(activeToasts = nextToasts)
         }
+        persistShownToastIds(scopeKey, newlyShownIds)
     }
 
     private fun markAsRead(notificationId: String) {
         if (notificationId.isBlank()) return
+        val scopeKey = currentScopeKey()
         val target = _state.value.notifications.firstOrNull { it.id == notificationId }
+        persistShownToastIds(scopeKey, setOf(notificationId))
         _state.update { current ->
-            val roleSet = shownToastIdsByRole.getOrPut(current.activeRole) { mutableSetOf() }
-            roleSet.add(notificationId)
             val updatedRaw = current.rawNotifications.map {
                 if (it.id == notificationId) it.copy(isRead = true) else it
             }
@@ -220,10 +287,10 @@ class NotificationViewModel(
         val unreadIds = _state.value.notifications.filter { !it.isRead }.map { it.id }
         if (unreadIds.isEmpty()) return
 
+        val scopeKey = currentScopeKey()
         val unreadSet = unreadIds.toSet()
+        persistShownToastIds(scopeKey, unreadSet)
         _state.update { current ->
-            val roleSet = shownToastIdsByRole.getOrPut(current.activeRole) { mutableSetOf() }
-            roleSet.addAll(unreadSet)
             val updatedRaw = current.rawNotifications.map {
                 if (it.id in unreadSet) it.copy(isRead = true) else it
             }
@@ -268,13 +335,23 @@ class NotificationViewModel(
             )
         }
         val unreadItems = uiItems.filter { !it.isRead }
-        val roleSet = shownToastIdsByRole.getOrPut(raw.activeRole) { mutableSetOf() }
-        val nextToasts = selectVisibleToasts(
-            unreadNotifications = unreadItems,
-            shownOrDismissedIds = roleSet,
-            currentToasts = raw.activeToasts
-        )
-        nextToasts.forEach { roleSet.add(it.id) }
+        val scopeKey = buildToastScopeKey(email, raw.activeRole)
+        val nextToasts = if (hasLoadedPersistedToastIds && activeToastScopeKey == scopeKey) {
+            val sessionSet = sessionShownIdsByScope.getOrPut(scopeKey) { mutableSetOf() }
+            val knownShown = persistedShownToastIds + sessionSet
+            val selected = selectVisibleToasts(
+                unreadNotifications = unreadItems,
+                shownOrDismissedIds = knownShown,
+                currentToasts = raw.activeToasts
+            )
+            val newIds = selected.map { it.id }.toSet()
+            if (newIds.isNotEmpty()) {
+                persistShownToastIds(scopeKey, newIds)
+            }
+            selected
+        } else {
+            emptyList()
+        }
 
         return raw.copy(
             notifications = uiItems,

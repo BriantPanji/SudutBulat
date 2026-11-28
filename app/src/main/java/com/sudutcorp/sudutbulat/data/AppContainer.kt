@@ -1,9 +1,13 @@
 package com.sudutcorp.sudutbulat.data
 
+import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.local.DataStoreNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.InMemoryNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.NotificationToastStore
 import com.sudutcorp.sudutbulat.data.remote.CloudinaryMediaUploader
 import com.sudutcorp.sudutbulat.data.remote.DailyReportRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.MaterialCategoryRemoteDataSource
@@ -41,6 +45,7 @@ interface AppContainer {
     val materialDistributionRepository: MaterialDistributionRepository
     val dailyReportRepository: DailyReportRepository
     val notificationRepository: NotificationRepository
+    val notificationToastStore: NotificationToastStore
     val viewModelFactory: ViewModelProvider.Factory
 }
 
@@ -48,7 +53,9 @@ interface AppContainer {
  * Default implementation of [AppContainer] that instantiates remote data sources
  * and injects them into repositories.
  */
-class DefaultAppContainer : AppContainer {
+class DefaultAppContainer(
+    private val context: Context? = null
+) : AppContainer {
     // Remote Data Sources (lazy loaded)
     private val userRemoteDataSource by lazy { UserRemoteDataSource() }
     private val outletRemoteDataSource by lazy { OutletRemoteDataSource() }
@@ -95,6 +102,14 @@ class DefaultAppContainer : AppContainer {
 
     override val notificationRepository: NotificationRepository by lazy {
         NotificationRepository(notificationRemoteDataSource)
+    }
+
+    override val notificationToastStore: NotificationToastStore by lazy {
+        if (context != null) {
+            DataStoreNotificationToastStore(context)
+        } else {
+            InMemoryNotificationToastStore()
+        }
     }
 
     override val viewModelFactory: ViewModelProvider.Factory by lazy {
@@ -152,7 +167,8 @@ class DefaultAppContainer : AppContainer {
                 NotificationViewModel(
                     notificationRepository = notificationRepository,
                     userRepository = userRepository,
-                    authRepository = authRepository
+                    authRepository = authRepository,
+                    toastStore = notificationToastStore
                 )
             }
         }

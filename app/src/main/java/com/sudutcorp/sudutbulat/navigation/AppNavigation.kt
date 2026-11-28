@@ -232,7 +232,8 @@ fun MainScreen(
 ) {
     val context = LocalContext.current
     val appContainer = remember(context) {
-        (context.applicationContext as? SudutBulatApplication)?.container ?: DefaultAppContainer()
+        (context.applicationContext as? SudutBulatApplication)?.container
+            ?: DefaultAppContainer(context.applicationContext)
     }
     val isDevAccount = userRole == Role.DEV
     var activeViewRole by rememberSaveable(userRole) {
