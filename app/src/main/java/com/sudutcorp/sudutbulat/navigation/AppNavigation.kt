@@ -48,22 +48,30 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.sudutcorp.sudutbulat.SudutBulatApplication
 import com.sudutcorp.sudutbulat.core.components.AIFab
+import com.sudutcorp.sudutbulat.core.components.SBNotificationToastHost
 import com.sudutcorp.sudutbulat.core.components.SBSnackbar
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.data.DefaultAppContainer
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.feature.auth.LoginScreen
+import com.sudutcorp.sudutbulat.feature.distribution.AdditionalDistributionSubTab
 import com.sudutcorp.sudutbulat.feature.distribution.CreateDistributionScreen
+import com.sudutcorp.sudutbulat.feature.distribution.WarehouseDistributionTab
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiEffect
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiEvent
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiState
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseViewModel
 import com.sudutcorp.sudutbulat.feature.home.WarehouseRoleBottomSheet
+import com.sudutcorp.sudutbulat.feature.notification.NotificationItemUi
+import com.sudutcorp.sudutbulat.feature.notification.NotificationUiEvent
+import com.sudutcorp.sudutbulat.feature.notification.NotificationViewModel
 import com.sudutcorp.sudutbulat.feature.notification.OwnerNotificationScreen
 import com.sudutcorp.sudutbulat.feature.outlet.AddOutletScreen
 import com.sudutcorp.sudutbulat.feature.outlet.OutletArrivedReminderHost
 import com.sudutcorp.sudutbulat.feature.outlet.OutletScreen
+import com.sudutcorp.sudutbulat.feature.outlet.OutletStockFilter
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiEffect
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiEvent
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiState
@@ -247,12 +255,23 @@ fun MainScreen(
     val outletViewModel: OutletViewModel? =
         if (needsOutletVm) viewModel(factory = appContainer.viewModelFactory) else null
     val profileViewModel: ProfileViewModel = viewModel(factory = appContainer.viewModelFactory)
+    val notificationViewModel: NotificationViewModel = viewModel(factory = appContainer.viewModelFactory)
 
     val ownerUiState = ownerViewModel?.state?.collectAsStateWithLifecycle()?.value ?: OwnerUiState()
     val warehouseUiState = warehouseViewModel?.state?.collectAsStateWithLifecycle()?.value ?: WarehouseUiState()
     val catalogUiState = catalogViewModel?.state?.collectAsStateWithLifecycle()?.value ?: CatalogUiState()
     val outletUiState = outletViewModel?.state?.collectAsStateWithLifecycle()?.value ?: OutletUiState()
     val profileUiState by profileViewModel.state.collectAsStateWithLifecycle()
+    val notificationUiState by notificationViewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(activeViewRole, userEmail) {
+        notificationViewModel.onEvent(
+            NotificationUiEvent.SetActiveContext(
+                role = activeViewRole,
+                userEmail = userEmail
+            )
+        )
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -361,6 +380,86 @@ fun MainScreen(
     val onProfileEvent: (ProfileUiEvent) -> Unit = remember(profileViewModel) {
         { event -> profileViewModel.onEvent(event) }
     }
+    val onNotificationEvent: (NotificationUiEvent) -> Unit = remember(notificationViewModel) {
+        { event -> notificationViewModel.onEvent(event) }
+    }
+    val onOpenNotifications: () -> Unit = remember(nestedNavController) {
+        { nestedNavController.navigateSingle(OwnerSubRoutes.Notification) }
+    }
+    val onHandleNotificationClick: (NotificationItemUi) -> Unit = { notif ->
+        onNotificationEvent(NotificationUiEvent.MarkAsRead(notif.id))
+        when (activeViewRole) {
+            Role.OWNER, Role.DEV -> {
+                if (!notif.targetReportId.isNullOrBlank()) {
+                    nestedNavController.navigateSingle(
+                        OwnerSubRoutes.DetailReport(
+                            period = ownerUiState.selectedReportPeriod,
+                            reportId = notif.targetReportId
+                        )
+                    )
+                } else if (!notif.targetOutletId.isNullOrBlank()) {
+                    nestedNavController.navigateSingle(OwnerSubRoutes.DetailOutlet(notif.targetOutletId))
+                } else {
+                    nestedNavController.popBackStack(OwnerSubRoutes.TabsRoot, inclusive = false)
+                }
+            }
+            Role.WAREHOUSE -> {
+                nestedNavController.popBackStack(OwnerSubRoutes.TabsRoot, inclusive = false)
+                when (notif.type) {
+                    NotificationType.DISTRIBUTION_REQUESTED,
+                    NotificationType.DISTRIBUTION_REQUEST_CANCELLED -> {
+                        onWarehouseEvent(WarehouseUiEvent.SelectDistributionTab(WarehouseDistributionTab.ADDITIONAL))
+                        onWarehouseEvent(WarehouseUiEvent.SelectAdditionalSubTab(AdditionalDistributionSubTab.UNCONFIRMED))
+                        onSelectTab(2)
+                    }
+                    NotificationType.DISTRIBUTION_CONFIRMED,
+                    NotificationType.DISTRIBUTION_ISSUE -> {
+                        onWarehouseEvent(WarehouseUiEvent.SelectDistributionTab(WarehouseDistributionTab.HISTORY))
+                        onSelectTab(2)
+                    }
+                    else -> {
+                        onWarehouseEvent(WarehouseUiEvent.SelectDistributionTab(WarehouseDistributionTab.ROUTINE))
+                        onSelectTab(2)
+                    }
+                }
+            }
+            Role.OUTLET -> {
+                nestedNavController.popBackStack(OwnerSubRoutes.TabsRoot, inclusive = false)
+                when (notif.type) {
+                    NotificationType.DISTRIBUTION_ARRIVED -> {
+                        if (!notif.targetDistributionId.isNullOrBlank()) {
+                            outletViewModel?.onEvent(OutletUiEvent.OpenConfirmDistribution(notif.targetDistributionId))
+                        } else {
+                            outletViewModel?.onEvent(OutletUiEvent.SelectStockFilter(OutletStockFilter.NEED_CONFIRM))
+                        }
+                        onSelectTab(1)
+                    }
+                    NotificationType.DISTRIBUTION_SENT,
+                    NotificationType.DISTRIBUTION_REJECTED -> {
+                        val filter = if (notif.type == NotificationType.DISTRIBUTION_SENT) {
+                            OutletStockFilter.NEED_CONFIRM
+                        } else {
+                            OutletStockFilter.DONE
+                        }
+                        outletViewModel?.onEvent(OutletUiEvent.SelectStockFilter(filter))
+                        onSelectTab(1)
+                    }
+                    NotificationType.REPORT_REJECTED -> {
+                        if (!notif.targetReportId.isNullOrBlank()) {
+                            outletViewModel?.onEvent(OutletUiEvent.LoadExistingReportForEdit(notif.targetReportId))
+                        }
+                        onSelectTab(2)
+                    }
+                    NotificationType.REPORT_APPROVED -> {
+                        onSelectTab(2)
+                    }
+                    else -> {
+                        onSelectTab(0)
+                    }
+                }
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
     NavHost(
@@ -463,6 +562,8 @@ fun MainScreen(
                             onOutletEvent = { event -> outletViewModel?.onEvent(event) },
                             profileUiState = profileUiState,
                             onProfileEvent = onProfileEvent,
+                            unreadNotificationCount = notificationUiState.unreadCount,
+                            onOpenNotifications = onOpenNotifications,
                             onUpdatePassword = appContainer.authRepository::updatePassword,
                             onShowMessage = onShowMessage,
                             onSelectTab = onSelectTab
@@ -479,7 +580,8 @@ fun MainScreen(
                     uiState = ownerUiState,
                     onEvent = onOwnerEvent,
                     isDevMode = isDevAccount,
-                    onSwitchRoleClick = { if (isDevAccount) showRoleBottomSheet = true },
+                    unreadNotificationCount = notificationUiState.unreadCount,
+                    onNotificationClick = onOpenNotifications,
                     onOutletClick = { outletId ->
                         nestedNavController.navigateSingle(OwnerSubRoutes.DetailOutlet(outletId))
                     },
@@ -634,7 +736,8 @@ fun MainScreen(
                     effects = routeCatalogVm.effects,
                     onEvent = routeCatalogVm::onEvent,
                     roleEyebrow = if (activeViewRole == Role.WAREHOUSE) "Admin Gudang" else "Owner",
-                    initials = if (isDevAccount) "DV" else ownerUiState.ownerInitials,
+                    unreadNotificationCount = notificationUiState.unreadCount,
+                    onNotificationClick = onOpenNotifications,
                     isStandaloneScreen = true,
                     onBackClick = { nestedNavController.popBackStackSafe() }
                 )
@@ -642,25 +745,16 @@ fun MainScreen(
         }
 
         composable<OwnerSubRoutes.Notification> {
+            val outletEyebrow = outletUiState.assignedOutlet?.let { outlet ->
+                if (outlet.name.startsWith("Outlet", ignoreCase = true)) outlet.name else "Outlet ${outlet.name}"
+            }
             PredictiveBackScreenContainer {
                 OwnerNotificationScreen(
                     navController = nestedNavController,
-                    uiState = ownerUiState,
-                    onEvent = onOwnerEvent,
-                    onNotificationClick = { notif ->
-                        if (!notif.targetReportId.isNullOrBlank()) {
-                            nestedNavController.navigateSingle(
-                                OwnerSubRoutes.DetailReport(
-                                    period = ownerUiState.selectedReportPeriod,
-                                    reportId = notif.targetReportId
-                                )
-                            )
-                        } else if (!notif.targetOutletId.isNullOrBlank()) {
-                            nestedNavController.navigateSingle(OwnerSubRoutes.DetailOutlet(notif.targetOutletId))
-                        } else {
-                            nestedNavController.navigateSingle(OwnerSubRoutes.DetailReport(period = ownerUiState.selectedReportPeriod))
-                        }
-                    }
+                    uiState = notificationUiState,
+                    roleEyebrow = if (activeViewRole == Role.OUTLET) outletEyebrow else null,
+                    onEvent = onNotificationEvent,
+                    onNotificationClick = onHandleNotificationClick
                 )
             }
         }
@@ -696,6 +790,15 @@ fun MainScreen(
             nestedNavController.popBackStack(OwnerSubRoutes.TabsRoot, inclusive = false)
             onSelectTab(1)
         }
+    )
+
+    SBNotificationToastHost(
+        toasts = notificationUiState.activeToasts,
+        onToastClick = onHandleNotificationClick,
+        onDismissToast = { notifId ->
+            onNotificationEvent(NotificationUiEvent.DismissToast(notifId))
+        },
+        modifier = Modifier.align(Alignment.TopCenter)
     )
 
     SnackbarHost(

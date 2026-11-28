@@ -6,17 +6,21 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.Timestamp
 import com.sudutcorp.sudutbulat.core.util.buildInitials
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.DeliveryMethod
 import com.sudutcorp.sudutbulat.data.model.DistributionStatus
 import com.sudutcorp.sudutbulat.data.model.DistributionType
 import com.sudutcorp.sudutbulat.data.model.Material
 import com.sudutcorp.sudutbulat.data.model.MaterialDistribution
 import com.sudutcorp.sudutbulat.data.model.MaterialDistributionItem
+import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Outlet
+import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.RoutinePresetItem
 import com.sudutcorp.sudutbulat.data.model.User
 import com.sudutcorp.sudutbulat.data.repository.MaterialDistributionRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
+import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
 import com.sudutcorp.sudutbulat.feature.owner.SortDirection
@@ -160,7 +164,8 @@ class WarehouseViewModel(
     private val materialRepository: MaterialRepository,
     private val distributionRepository: MaterialDistributionRepository,
     private val userRepository: UserRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val notificationRepository: NotificationRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(WarehouseUiState())
@@ -406,7 +411,19 @@ class WarehouseViewModel(
             )
 
             distributionRepository.createDistribution(distribution, items)
-                .onSuccess {
+                .onSuccess { savedId ->
+                    val totalUnit = items.sumOf { it.quantitySent }
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Distribusi ${form.distributionType.label.lowercase()} dikirim",
+                            description = "Gudang mengirim ${items.size} bahan ($totalUnit unit) via ${form.deliveryMethod.label}.",
+                            type = NotificationType.DISTRIBUTION_SENT,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = form.selectedOutletId,
+                            targetOutletId = form.selectedOutletId,
+                            targetDistributionId = savedId
+                        )
+                    )
                     _state.update { it.copy(createForm = CreateDistributionFormState()) }
                     _effects.send(WarehouseUiEffect.ShowSnackbar("Distribusi ${form.distributionType.label.lowercase()} berhasil dikirim ke outlet."))
                     _effects.send(WarehouseUiEffect.DistributionSaved)
@@ -425,6 +442,20 @@ class WarehouseViewModel(
             _state.update { it.copy(isActionLoading = true) }
             outletRepository.updateRoutinePreset(outletId, items)
                 .onSuccess {
+                    val outlet = _state.value.outlets.firstOrNull { it.id == outletId }
+                    val outletName = outlet?.let {
+                        if (it.name.startsWith("Outlet", ignoreCase = true)) it.name else "Outlet ${it.name}"
+                    } ?: outletId
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Preset distribusi rutin diperbarui",
+                            description = "Admin Gudang memperbarui preset rutin pagi untuk $outletName (${items.size} bahan).",
+                            type = NotificationType.OUTLET_STATUS_CHANGED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = outletId,
+                            targetOutletId = outletId
+                        )
+                    )
                     _state.update { it.copy(isActionLoading = false) }
                     _effects.send(WarehouseUiEffect.ShowSnackbar("Preset distribusi rutin berhasil disimpan."))
                     _effects.send(WarehouseUiEffect.RoutinePresetSaved)
@@ -439,6 +470,7 @@ class WarehouseViewModel(
         distributionId: String,
         deliveryMethod: DeliveryMethod = DeliveryMethod.WAREHOUSE_COURIER
     ) {
+        val targetCard = _state.value.distributionCards.firstOrNull { it.id == distributionId }
         viewModelScope.launch {
             _state.update { it.copy(isActionLoading = true) }
             distributionRepository.updateDistributionStatus(
@@ -447,6 +479,19 @@ class WarehouseViewModel(
                 sentAt = Timestamp.now(),
                 deliveryMethod = deliveryMethod
             ).onSuccess {
+                if (targetCard != null) {
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Permintaan stok disetujui & dikirim",
+                            description = "Gudang menyetujui permintaan (${targetCard.totalQuantity} unit) dan mengirim via ${deliveryMethod.label}.",
+                            type = NotificationType.DISTRIBUTION_SENT,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = targetCard.outletId,
+                            targetOutletId = targetCard.outletId,
+                            targetDistributionId = distributionId
+                        )
+                    )
+                }
                 _state.update { it.copy(isActionLoading = false) }
                 _effects.send(WarehouseUiEffect.ShowSnackbar("Permintaan stok disetujui & dikirim (${deliveryMethod.label})."))
             }.onFailure { e ->
@@ -466,9 +511,22 @@ class WarehouseViewModel(
                 status = DistributionStatus.ARRIVED,
                 arrivedAt = Timestamp.now()
             ).onSuccess {
+                if (card != null) {
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Distribusi sudah sampai di outlet",
+                            description = "Distribusi ${card.type.label.lowercase()} (${card.totalQuantity} unit via ${card.deliveryMethod.label}) sudah tiba. Segera cek & konfirmasi penerimaan.",
+                            type = NotificationType.DISTRIBUTION_ARRIVED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = card.outletId,
+                            targetOutletId = card.outletId,
+                            targetDistributionId = distributionId
+                        )
+                    )
+                }
                 _state.update { it.copy(isActionLoading = false) }
                 _effects.send(
-                    WarehouseUiEffect.ShowSnackbar("Status diubah ke Tiba di Outlet. Pengingat dikirim ke staf outlet.")
+                    WarehouseUiEffect.ShowSnackbar("Status diubah ke Tiba di Outlet. Notifikasi dikirim ke staf outlet.")
                 )
             }.onFailure { e ->
                 reportError("memperbarui status tiba di outlet", e)
@@ -477,15 +535,30 @@ class WarehouseViewModel(
     }
 
     private fun rejectRequest(distributionId: String, reason: String) {
+        val card = _state.value.distributionCards.firstOrNull { it.id == distributionId }
+        val cleanReason = reason.trim().ifBlank { "Ditolak oleh Admin Gudang" }
         viewModelScope.launch {
             _state.update { it.copy(isActionLoading = true) }
             distributionRepository.updateDistributionStatus(
                 id = distributionId,
                 status = DistributionStatus.CANCELLED,
                 confirmedBy = resolveCurrentUserId(),
-                confirmationNote = reason.trim().ifBlank { "Ditolak oleh Admin Gudang" },
+                confirmationNote = cleanReason,
                 confirmedAt = Timestamp.now()
             ).onSuccess {
+                if (card != null) {
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Permintaan distribusi ditolak Gudang",
+                            description = "Permintaan stok tambahan (${card.totalQuantity} unit) ditolak. Alasan: $cleanReason",
+                            type = NotificationType.DISTRIBUTION_REJECTED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = card.outletId,
+                            targetOutletId = card.outletId,
+                            targetDistributionId = distributionId
+                        )
+                    )
+                }
                 _state.update { it.copy(isActionLoading = false) }
                 _effects.send(WarehouseUiEffect.ShowSnackbar("Permintaan stok dibatalkan."))
             }.onFailure { e ->

@@ -94,7 +94,8 @@ fun WarehouseHomeScreen(
     effects: Flow<WarehouseUiEffect> = emptyFlow(),
     onEvent: (WarehouseUiEvent) -> Unit = {},
     isDevMode: Boolean = false,
-    onSwitchRoleClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {},
     onOpenCatalogTab: () -> Unit = {},
     onOpenDistributionTab: () -> Unit = {}
 ) {
@@ -142,9 +143,8 @@ fun WarehouseHomeScreen(
             SBPageHeader(
                 eyebrow = if (isDevMode) "Dashboard Gudang • Mode DEV" else "Dashboard Gudang",
                 title = "Halo, $firstName",
-                initials = if (isDevMode) "DV" else uiState.adminInitials,
-                isAvatarClickable = isDevMode,
-                onAvatarClick = onSwitchRoleClick
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onNotificationClick
             )
             if (uiState.todayDateLabel.isNotBlank()) {
                 Surface(

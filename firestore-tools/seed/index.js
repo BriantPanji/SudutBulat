@@ -18,6 +18,7 @@ const DEFAULT_ORDER = [
   "products.seed.js",
   "distributions.seed.js",
   "daily_reports.seed.js",
+  "notifications.seed.js",
 ];
 
 function getSeederFiles(targetName) {

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.components.SBPageHeader
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.ui.theme.SudutBulatTheme
 
@@ -52,6 +53,8 @@ import com.sudutcorp.sudutbulat.core.ui.theme.SudutBulatTheme
 fun HistoryScreen(
     navController: NavHostController,
     modifier: Modifier = Modifier,
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {},
     onSeeAllClick: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
@@ -73,52 +76,12 @@ fun HistoryScreen(
             .padding(top = 32.dp, bottom = 80.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header Profile Avatar dengan BadgedBox & Surface M3
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "Admin Gudang",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SBColor.Grey_500
-                )
-                Text(
-                    "Riwayat",
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = SBColor.Grey_700
-                )
-            }
-            BadgedBox(
-                badge = {
-                    Badge(
-                        containerColor = SBColor.Success_500,
-                        modifier = Modifier
-                            .size(12.dp)
-                            .border(2.dp, Color.White, CircleShape)
-                    )
-                }
-            ) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = SBColor.Secondary_100
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            "BS",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = SBColor.Primary_500
-                        )
-                    }
-                }
-            }
-        }
+        SBPageHeader(
+            eyebrow = "Admin Gudang",
+            title = "Riwayat",
+            unreadNotificationCount = unreadNotificationCount,
+            onNotificationClick = onNotificationClick
+        )
 
         OutlinedTextField(
             value = searchQuery,

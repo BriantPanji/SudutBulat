@@ -9,6 +9,7 @@ const COLLECTIONS = {
   DAILY_REPORT_PRODUCTS: "daily_report_products",
   DAILY_REPORT_EXPENSES: "daily_report_expenses",
   DAILY_REPORT_DAMAGED_MATERIALS: "daily_report_damaged_materials",
+  NOTIFICATIONS: "notifications",
   MIGRATIONS: "_migrations",
 };
 

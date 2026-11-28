@@ -67,7 +67,8 @@ fun OutletScreen(
     uiState: OwnerUiState = OwnerUiState(),
     onEvent: (OwnerUiEvent) -> Unit = {},
     isDevMode: Boolean = false,
-    onSwitchRoleClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {},
     onOutletClick: (String) -> Unit = {},
     onAddOutletClick: () -> Unit = {},
     onStaffClick: (String) -> Unit = {},
@@ -132,11 +133,10 @@ fun OutletScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SBPageHeader(
-            eyebrow = "Owner",
+            eyebrow = if (isDevMode) "Owner • Mode DEV" else "Owner",
             title = headerTitle,
-            initials = if (isDevMode) "DV" else uiState.ownerInitials,
-            isAvatarClickable = isDevMode,
-            onAvatarClick = onSwitchRoleClick,
+            unreadNotificationCount = unreadNotificationCount,
+            onNotificationClick = onNotificationClick,
             onBackClick = if (isStandaloneListScreen) onBackClick else null
         )
 

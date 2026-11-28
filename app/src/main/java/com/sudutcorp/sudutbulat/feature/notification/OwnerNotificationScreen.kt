@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedCard
@@ -24,105 +24,187 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.R
-import com.sudutcorp.sudutbulat.navigation.popBackStackSafe
 import com.sudutcorp.sudutbulat.core.components.SBSubHeader
+import com.sudutcorp.sudutbulat.core.components.notificationIconRes
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
-import com.sudutcorp.sudutbulat.feature.owner.OwnerNotificationUi
-import com.sudutcorp.sudutbulat.feature.owner.OwnerUiEvent
-import com.sudutcorp.sudutbulat.feature.owner.OwnerUiState
+import com.sudutcorp.sudutbulat.data.model.NotificationType
+import com.sudutcorp.sudutbulat.data.model.Role
+import com.sudutcorp.sudutbulat.navigation.popBackStackSafe
 
 @Composable
 fun OwnerNotificationScreen(
     navController: NavHostController,
     modifier: Modifier = Modifier,
-    uiState: OwnerUiState = OwnerUiState(),
-    onEvent: (OwnerUiEvent) -> Unit = {},
-    onNotificationClick: (OwnerNotificationUi) -> Unit = {}
+    uiState: NotificationUiState = NotificationUiState(),
+    roleEyebrow: String? = null,
+    onEvent: (NotificationUiEvent) -> Unit = {},
+    onNotificationClick: (NotificationItemUi) -> Unit = {}
 ) {
-    OwnerNotificationContent(
+    val resolvedEyebrow = roleEyebrow?.takeIf { it.isNotBlank() } ?: when (uiState.activeRole) {
+        Role.OWNER, Role.DEV -> "Owner"
+        Role.WAREHOUSE -> "Admin Gudang"
+        Role.OUTLET -> "Staf Outlet"
+    }
+
+    NotificationScreenContent(
         modifier = modifier,
+        eyebrow = resolvedEyebrow,
         notifications = uiState.notifications,
         onBackClick = { navController.popBackStackSafe() },
-        onMarkAllAsReadClick = { onEvent(OwnerUiEvent.MarkAllNotificationsRead) },
-        onNotificationClick = onNotificationClick
+        onMarkAllAsReadClick = { onEvent(NotificationUiEvent.MarkAllAsRead) },
+        onNotificationClick = { item ->
+            onEvent(NotificationUiEvent.MarkAsRead(item.id))
+            onNotificationClick(item)
+        }
     )
 }
 
 @Composable
-fun OwnerNotificationContent(
+fun NotificationScreenContent(
     modifier: Modifier = Modifier,
-    notifications: List<OwnerNotificationUi> = OwnerUiState().notifications,
+    eyebrow: String = "Notifikasi",
+    notifications: List<NotificationItemUi> = emptyList(),
     onBackClick: () -> Unit = {},
     onMarkAllAsReadClick: () -> Unit = {},
-    onNotificationClick: (OwnerNotificationUi) -> Unit = {}
+    onNotificationClick: (NotificationItemUi) -> Unit = {}
 ) {
-    val reviewItems = notifications.filter { it.isNeedsReview }
-    val previousItems = notifications.filterNot { it.isNeedsReview }
+    val unreadItems = remember(notifications) { notifications.filter { !it.isRead } }
+    val readItems = remember(notifications) { notifications.filter { it.isRead } }
 
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(Color.White)
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SBSubHeader(
-            eyebrow = "Owner",
-            title = "Notifikasi",
-            onBackClick = onBackClick
-        )
+        item(key = "notif_header", contentType = "header") {
+            SBSubHeader(
+                eyebrow = eyebrow,
+                title = "Notifikasi",
+                onBackClick = onBackClick,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
 
-        if (reviewItems.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
+        if (notifications.isEmpty()) {
+            item(key = "notif_empty", contentType = "empty") {
+                OutlinedCard(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, SBColor.Grey_100)
                 ) {
-                    Text("Perlu ditinjau", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SBColor.Grey_700)
-                    TextButton(
-                        onClick = onMarkAllAsReadClick,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Tandai dibaca", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = SBColor.Primary_550)
+                        Surface(
+                            modifier = Modifier.size(52.dp),
+                            shape = CircleShape,
+                            color = SBColor.Grey_100
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_bell),
+                                    contentDescription = null,
+                                    tint = SBColor.Grey_500,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Belum ada notifikasi",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SBColor.Grey_700
+                        )
+                        Text(
+                            text = "Pembaruan penting terkait laporan, distribusi, dan operasional outlet akan tampil di sini.",
+                            fontSize = 13.sp,
+                            color = SBColor.Grey_500,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
+            if (unreadItems.isNotEmpty()) {
+                item(key = "notif_unread_header", contentType = "section_header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Belum dibaca (${unreadItems.size})",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SBColor.Grey_700
+                        )
+                        TextButton(
+                            onClick = onMarkAllAsReadClick,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                text = "Tandai dibaca",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SBColor.Primary_550
+                            )
+                        }
                     }
                 }
 
-                reviewItems.forEach { item ->
+                items(
+                    items = unreadItems,
+                    key = { "unread_${it.id}" },
+                    contentType = { "notif_card_unread" }
+                ) { item ->
                     NotificationItemCard(
-                        title = item.title,
-                        description = item.description,
-                        time = item.time,
-                        isNeedsReview = true,
+                        item = item,
                         onClick = { onNotificationClick(item) }
                     )
                 }
             }
-        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Sebelumnya", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SBColor.Grey_700)
-            previousItems.forEach { item ->
-                NotificationItemCard(
-                    title = item.title,
-                    description = item.description,
-                    time = item.time,
-                    isNeedsReview = false,
-                    onClick = { onNotificationClick(item) }
-                )
+            if (readItems.isNotEmpty()) {
+                item(key = "notif_read_header", contentType = "section_header") {
+                    Text(
+                        text = "Sebelumnya",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SBColor.Grey_700,
+                        modifier = Modifier.padding(top = if (unreadItems.isNotEmpty()) 8.dp else 0.dp)
+                    )
+                }
+
+                items(
+                    items = readItems,
+                    key = { "read_${it.id}" },
+                    contentType = { "notif_card_read" }
+                ) { item ->
+                    NotificationItemCard(
+                        item = item,
+                        onClick = { onNotificationClick(item) }
+                    )
+                }
             }
         }
     }
@@ -130,20 +212,47 @@ fun OwnerNotificationContent(
 
 @Composable
 private fun NotificationItemCard(
-    title: String,
-    description: String,
-    time: String,
-    isNeedsReview: Boolean,
-    onClick: () -> Unit = {}
+    item: NotificationItemUi,
+    onClick: () -> Unit
 ) {
+    val isUnread = !item.isRead
+    val isAlert = item.type == NotificationType.REPORT_ANOMALY ||
+        item.type == NotificationType.REPORT_REJECTED ||
+        item.type == NotificationType.DISTRIBUTION_REJECTED ||
+        item.type == NotificationType.DISTRIBUTION_ISSUE
+    val isSuccess = item.type == NotificationType.REPORT_APPROVED ||
+        item.type == NotificationType.DISTRIBUTION_CONFIRMED
+
+    val containerColor = when {
+        isUnread && isAlert -> SBColor.Primary_100
+        isUnread && isSuccess -> SBColor.Success_100.copy(alpha = 0.65f)
+        isUnread -> SBColor.Secondary_100.copy(alpha = 0.7f)
+        else -> Color.White
+    }
+    val borderColor = when {
+        isUnread && isAlert -> SBColor.Primary_200
+        isUnread && isSuccess -> SBColor.Success_300
+        isUnread -> SBColor.Secondary_200
+        else -> SBColor.Grey_100
+    }
+    val iconTint = when {
+        isAlert -> SBColor.Primary_550
+        isSuccess -> SBColor.Success_600
+        else -> SBColor.Secondary_500
+    }
+    val iconBg = when {
+        isUnread -> Color.White.copy(alpha = 0.85f)
+        isAlert -> SBColor.Primary_100
+        isSuccess -> SBColor.Success_100
+        else -> SBColor.Secondary_100
+    }
+
     OutlinedCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = if (isNeedsReview) SBColor.Primary_100 else Color.White
-        ),
-        border = BorderStroke(1.dp, if (isNeedsReview) SBColor.Primary_200 else SBColor.Grey_100)
+        colors = CardDefaults.outlinedCardColors(containerColor = containerColor),
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -153,15 +262,13 @@ private fun NotificationItemCard(
             Surface(
                 modifier = Modifier.size(40.dp),
                 shape = RoundedCornerShape(10.dp),
-                color = if (isNeedsReview) Color.White.copy(alpha = 0.8f) else SBColor.Secondary_100
+                color = iconBg
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        painter = painterResource(
-                            id = if (isNeedsReview) R.drawable.ic_warning else R.drawable.ic_store
-                        ),
+                        painter = painterResource(id = notificationIconRes(item.type)),
                         contentDescription = null,
-                        tint = if (isNeedsReview) SBColor.Primary_550 else SBColor.Secondary_500,
+                        tint = iconTint,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -177,13 +284,13 @@ private fun NotificationItemCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = title,
+                        text = item.title,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = SBColor.Grey_700,
                         modifier = Modifier.weight(1f)
                     )
-                    if (isNeedsReview) {
+                    if (isUnread) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
@@ -191,9 +298,9 @@ private fun NotificationItemCard(
                         )
                     }
                 }
-                Text(text = description, fontSize = 12.sp, color = SBColor.Grey_600)
+                Text(text = item.description, fontSize = 12.sp, color = SBColor.Grey_600)
                 Text(
-                    text = time,
+                    text = item.timeLabel,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = SBColor.Grey_500,

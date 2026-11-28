@@ -9,6 +9,7 @@ import com.sudutcorp.sudutbulat.data.remote.DailyReportRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.MaterialCategoryRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.MaterialDistributionRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.MaterialRemoteDataSource
+import com.sudutcorp.sudutbulat.data.remote.NotificationRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.OutletRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.ProductRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.UserRemoteDataSource
@@ -16,10 +17,12 @@ import com.sudutcorp.sudutbulat.data.repository.DailyReportRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialCategoryRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialDistributionRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
+import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseViewModel
+import com.sudutcorp.sudutbulat.feature.notification.NotificationViewModel
 import com.sudutcorp.sudutbulat.feature.outlet.OutletViewModel
 import com.sudutcorp.sudutbulat.feature.owner.OwnerViewModel
 import com.sudutcorp.sudutbulat.feature.profile.ProfileViewModel
@@ -37,6 +40,7 @@ interface AppContainer {
     val productRepository: ProductRepository
     val materialDistributionRepository: MaterialDistributionRepository
     val dailyReportRepository: DailyReportRepository
+    val notificationRepository: NotificationRepository
     val viewModelFactory: ViewModelProvider.Factory
 }
 
@@ -53,6 +57,7 @@ class DefaultAppContainer : AppContainer {
     private val productRemoteDataSource by lazy { ProductRemoteDataSource() }
     private val materialDistributionRemoteDataSource by lazy { MaterialDistributionRemoteDataSource() }
     private val dailyReportRemoteDataSource by lazy { DailyReportRemoteDataSource() }
+    private val notificationRemoteDataSource by lazy { NotificationRemoteDataSource() }
     private val cloudinaryMediaUploader by lazy { CloudinaryMediaUploader() }
 
     // Repositories
@@ -88,6 +93,10 @@ class DefaultAppContainer : AppContainer {
         DailyReportRepository(dailyReportRemoteDataSource)
     }
 
+    override val notificationRepository: NotificationRepository by lazy {
+        NotificationRepository(notificationRemoteDataSource)
+    }
+
     override val viewModelFactory: ViewModelProvider.Factory by lazy {
         viewModelFactory {
             initializer {
@@ -98,7 +107,8 @@ class DefaultAppContainer : AppContainer {
                     materialRepository = materialRepository,
                     productRepository = productRepository,
                     materialDistributionRepository = materialDistributionRepository,
-                    authRepository = authRepository
+                    authRepository = authRepository,
+                    notificationRepository = notificationRepository
                 )
             }
             initializer {
@@ -107,7 +117,8 @@ class DefaultAppContainer : AppContainer {
                     materialRepository = materialRepository,
                     distributionRepository = materialDistributionRepository,
                     userRepository = userRepository,
-                    authRepository = authRepository
+                    authRepository = authRepository,
+                    notificationRepository = notificationRepository
                 )
             }
             initializer {
@@ -126,7 +137,8 @@ class DefaultAppContainer : AppContainer {
                     distributionRepository = materialDistributionRepository,
                     dailyReportRepository = dailyReportRepository,
                     authRepository = authRepository,
-                    mediaUploader = cloudinaryMediaUploader
+                    mediaUploader = cloudinaryMediaUploader,
+                    notificationRepository = notificationRepository
                 )
             }
             initializer {
@@ -134,6 +146,13 @@ class DefaultAppContainer : AppContainer {
                     userRepository = userRepository,
                     authRepository = authRepository,
                     mediaUploader = cloudinaryMediaUploader
+                )
+            }
+            initializer {
+                NotificationViewModel(
+                    notificationRepository = notificationRepository,
+                    userRepository = userRepository,
+                    authRepository = authRepository
                 )
             }
         }

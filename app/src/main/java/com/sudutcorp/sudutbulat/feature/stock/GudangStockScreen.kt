@@ -89,7 +89,8 @@ fun GudangStockScreen(
     effects: Flow<CatalogUiEffect> = emptyFlow(),
     onEvent: (CatalogUiEvent) -> Unit = {},
     roleEyebrow: String = "Admin Gudang",
-    initials: String = "AR",
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {},
     isStandaloneScreen: Boolean = false,
     onBackClick: () -> Unit = {}
 ) {
@@ -156,7 +157,8 @@ fun GudangStockScreen(
         SBPageHeader(
             eyebrow = roleEyebrow,
             title = "Daftar barang",
-            initials = initials,
+            unreadNotificationCount = unreadNotificationCount,
+            onNotificationClick = onNotificationClick,
             onBackClick = if (isStandaloneScreen) onBackClick else null
         )
 

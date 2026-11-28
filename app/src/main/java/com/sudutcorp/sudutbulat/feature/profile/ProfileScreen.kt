@@ -63,6 +63,7 @@ fun ProfileScreen(
     ownerUiState: OwnerUiState = OwnerUiState(),
     profileUiState: ProfileUiState = ProfileUiState(),
     onProfileEvent: (ProfileUiEvent) -> Unit = {},
+    unreadNotificationCount: Int = 0,
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToAddUser: () -> Unit = {},
     onNavigateToOutletList: () -> Unit = {},
@@ -124,10 +125,8 @@ fun ProfileScreen(
         SBPageHeader(
             eyebrow = identity.roleLabel,
             title = "Profil",
-            initials = identity.initials,
-            photoUrl = identity.photoUrl,
-            isAvatarClickable = isDevAccount,
-            onAvatarClick = onSwitchRoleClick
+            unreadNotificationCount = unreadNotificationCount,
+            onNotificationClick = onNavigateToNotifications
         )
 
         // Profile Identity & Modular Avatar Picker Trigger
@@ -283,11 +282,6 @@ fun ProfileScreen(
                 title = if (hasProfilePhoto) "Ubah foto profil" else "Buat foto profil",
                 valueText = if (hasProfilePhoto) "Foto aktif" else "Inisial (${identity.initials})",
                 onClick = { onProfileEvent(ProfileUiEvent.OpenPhotoOptionsSheet) }
-            )
-            ProfileMenuItem(
-                iconRes = R.drawable.ic_bell,
-                title = "Notifikasi",
-                onClick = onNavigateToNotifications
             )
             ProfileMenuItem(
                 iconRes = R.drawable.ic_lock,

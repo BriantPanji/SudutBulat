@@ -116,6 +116,21 @@ Table material_distributions {
   items array // list of { material_id, quantity_sent, quantity_received, note }
 }
 
+Table notifications {
+  id string [pk]
+  title string [not null]
+  description string [not null]
+  type NotificationType [not null]
+  recipient_role UserRole [not null]
+  recipient_outlet_id string [ref: >? outlets.id]
+  recipient_user_id string [ref: >? users.id]
+  target_outlet_id string [ref: >? outlets.id]
+  target_report_id string [ref: >? daily_reports.id]
+  target_distribution_id string [ref: >? material_distributions.id]
+  is_read boolean [not null, default: false]
+  created_at timestamp [not null]
+}
+
 
 enum Unit {
   pcs

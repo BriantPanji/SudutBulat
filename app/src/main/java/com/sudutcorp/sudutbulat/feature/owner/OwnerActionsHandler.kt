@@ -6,12 +6,15 @@ import com.sudutcorp.sudutbulat.core.util.formatRawTimeToDisplay
 import com.sudutcorp.sudutbulat.core.util.isValidRawTime
 import com.sudutcorp.sudutbulat.core.util.orDefaultMedan
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.model.AppNotification
+import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Outlet
 import com.sudutcorp.sudutbulat.data.model.ReportReviewStatus
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.RoutinePresetItem
 import com.sudutcorp.sudutbulat.data.model.User
 import com.sudutcorp.sudutbulat.data.repository.DailyReportRepository
+import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
 import kotlinx.coroutines.channels.Channel
@@ -32,8 +35,21 @@ class OwnerActionsHandler(
     private val authRepository: AuthRepository,
     private val state: MutableStateFlow<OwnerUiState>,
     private val effects: Channel<OwnerUiEffect>,
-    private val dailyReportRepository: DailyReportRepository? = null
+    private val dailyReportRepository: DailyReportRepository? = null,
+    private val notificationRepository: NotificationRepository? = null
 ) {
+    private fun outletDisplayName(outletId: String?): String {
+        if (outletId.isNullOrBlank()) return "Belum ditugaskan"
+        val outlet = state.value.outlets.firstOrNull { it.id == outletId }
+        val raw = outlet?.name?.takeIf { it.isNotBlank() } ?: outletId
+        return if (raw.startsWith("Outlet", ignoreCase = true)) raw else "Outlet $raw"
+    }
+
+    private suspend fun sendNotificationsSafely(notifications: List<AppNotification>) {
+        if (notifications.isEmpty()) return
+        notificationRepository?.createNotifications(notifications)
+    }
+
     suspend fun toggleOutletOpenStatus(outletId: String) {
         val currentOutlet = state.value.outletItems.firstOrNull { it.id == outletId } ?: return
         val newOpen = !currentOutlet.isOpen
@@ -47,6 +63,18 @@ class OwnerActionsHandler(
                     computeOwnerDerivedState(current.copy(outlets = updated))
                 }
                 val label = if (newOpen) "Buka" else "Tutup"
+                sendNotificationsSafely(
+                    listOf(
+                        AppNotification(
+                            title = "Status outlet diubah Owner",
+                            description = "Owner mengubah status operasional ${currentOutlet.displayName} menjadi $label.",
+                            type = NotificationType.OUTLET_STATUS_CHANGED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = outletId,
+                            targetOutletId = outletId
+                        )
+                    )
+                )
                 effects.send(OwnerUiEffect.ShowSnackbar("Status ${currentOutlet.displayName} diubah ke $label."))
             }
             .onFailure { e ->
@@ -63,6 +91,26 @@ class OwnerActionsHandler(
                     }
                     computeOwnerDerivedState(current.copy(outlets = updated))
                 }
+                val displayName = outletDisplayName(outletId)
+                sendNotificationsSafely(
+                    listOf(
+                        AppNotification(
+                            title = "Preset rutin diperbarui — $displayName",
+                            description = "Owner memperbarui daftar preset distribusi rutin pagi untuk $displayName (${items.size} bahan).",
+                            type = NotificationType.OUTLET_STATUS_CHANGED,
+                            recipientRole = Role.WAREHOUSE,
+                            targetOutletId = outletId
+                        ),
+                        AppNotification(
+                            title = "Preset rutin outlet diperbarui",
+                            description = "Owner memperbarui preset distribusi rutin pagi untuk $displayName (${items.size} bahan).",
+                            type = NotificationType.OUTLET_STATUS_CHANGED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = outletId,
+                            targetOutletId = outletId
+                        )
+                    )
+                )
                 effects.send(OwnerUiEffect.ShowSnackbar("Preset distribusi rutin outlet berhasil disimpan."))
             }
             .onFailure { e ->
@@ -79,6 +127,8 @@ class OwnerActionsHandler(
 
         val newlyAdded = selectedStaffIds - previouslyAssigned
         val removed = previouslyAssigned - selectedStaffIds
+        val oldOutletByUserId = baseUsers.associate { it.id to it.outletId }
+        val targetOutletName = outletDisplayName(outletId)
 
         userRepository.updateOutletStaffAssignments(
             outletId = outletId,
@@ -95,6 +145,40 @@ class OwnerActionsHandler(
                 }
                 computeOwnerDerivedState(current.copy(users = updatedUsers))
             }
+            val notifs = buildList {
+                newlyAdded.forEach { uid ->
+                    val oldId = oldOutletByUserId[uid]
+                    val desc = if (!oldId.isNullOrBlank() && oldId != outletId) {
+                        "Owner memindahkan penugasan outlet Anda: ${outletDisplayName(oldId)} → $targetOutletName."
+                    } else {
+                        "Owner menugaskan Anda untuk bekerja di $targetOutletName."
+                    }
+                    add(
+                        AppNotification(
+                            title = "Perubahan penugasan outlet",
+                            description = desc,
+                            type = NotificationType.STAFF_OUTLET_CHANGED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = outletId,
+                            recipientUserId = uid,
+                            targetOutletId = outletId
+                        )
+                    )
+                }
+                removed.forEach { uid ->
+                    add(
+                        AppNotification(
+                            title = "Penugasan outlet dilepas",
+                            description = "Owner melepas penugasan Anda dari $targetOutletName. Hubungi Owner untuk jadwal berikutnya.",
+                            type = NotificationType.STAFF_OUTLET_CHANGED,
+                            recipientRole = Role.OUTLET,
+                            recipientUserId = uid,
+                            targetOutletId = outletId
+                        )
+                    )
+                }
+            }
+            sendNotificationsSafely(notifs)
             effects.send(OwnerUiEffect.ShowSnackbar("Penugasan staf berhasil disimpan."))
         }.onFailure { e ->
             effects.send(OwnerUiEffect.ShowSnackbar("Gagal menyimpan penugasan staf: ${e.readableMessage()}"))
@@ -102,6 +186,8 @@ class OwnerActionsHandler(
     }
 
     suspend fun reassignSingleStaffOutlet(userId: String, outletId: String?) {
+        val currentUser = state.value.users.firstOrNull { it.id == userId }
+        val oldOutletId = currentUser?.outletId
         userRepository.setUserOutlet(userId, outletId)
             .onSuccess {
                 state.update { current ->
@@ -109,6 +195,30 @@ class OwnerActionsHandler(
                         if (it.id == userId) it.copy(outletId = outletId) else it
                     }
                     computeOwnerDerivedState(current.copy(users = updated))
+                }
+                if (oldOutletId != outletId) {
+                    val newName = outletDisplayName(outletId)
+                    val desc = when {
+                        outletId.isNullOrBlank() ->
+                            "Owner melepas penugasan Anda dari ${outletDisplayName(oldOutletId)}."
+                        !oldOutletId.isNullOrBlank() ->
+                            "Owner memindahkan penugasan outlet Anda: ${outletDisplayName(oldOutletId)} → $newName."
+                        else ->
+                            "Owner menugaskan Anda untuk bekerja di $newName."
+                    }
+                    sendNotificationsSafely(
+                        listOf(
+                            AppNotification(
+                                title = "Perubahan penugasan outlet",
+                                description = desc,
+                                type = NotificationType.STAFF_OUTLET_CHANGED,
+                                recipientRole = Role.OUTLET,
+                                recipientOutletId = outletId,
+                                recipientUserId = userId,
+                                targetOutletId = outletId
+                            )
+                        )
+                    )
                 }
                 effects.send(OwnerUiEffect.ShowSnackbar("Outlet penugasan staf berhasil diperbarui."))
             }
@@ -358,6 +468,22 @@ class OwnerActionsHandler(
                     current.copy(reports = updatedReports, isReviewActionLoading = false)
                 )
             }
+            val targetReport = state.value.reportListItems.firstOrNull { it.id == reportId }
+            if (targetReport != null) {
+                sendNotificationsSafely(
+                    listOf(
+                        AppNotification(
+                            title = "Laporan harian disetujui Owner",
+                            description = "Laporan ${targetReport.dateLabel} untuk ${targetReport.outletName} telah disetujui Owner.",
+                            type = NotificationType.REPORT_APPROVED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = targetReport.outletId,
+                            targetOutletId = targetReport.outletId,
+                            targetReportId = reportId
+                        )
+                    )
+                )
+            }
             effects.send(OwnerUiEffect.ShowSnackbar("Laporan harian berhasil disetujui."))
         }.onFailure { e ->
             state.update { it.copy(isReviewActionLoading = false) }
@@ -401,8 +527,24 @@ class OwnerActionsHandler(
                     current.copy(reports = updatedReports, isReviewActionLoading = false)
                 )
             }
+            val targetReport = state.value.reportListItems.firstOrNull { it.id == reportId }
+            if (targetReport != null) {
+                sendNotificationsSafely(
+                    listOf(
+                        AppNotification(
+                            title = "Laporan harian ditolak Owner",
+                            description = "Laporan ${targetReport.dateLabel} perlu diperbaiki. Alasan: $cleanReason",
+                            type = NotificationType.REPORT_REJECTED,
+                            recipientRole = Role.OUTLET,
+                            recipientOutletId = targetReport.outletId,
+                            targetOutletId = targetReport.outletId,
+                            targetReportId = reportId
+                        )
+                    )
+                )
+            }
             effects.send(
-                OwnerUiEffect.ShowSnackbar("Laporan ditolak. Kartu notifikasi perbaikan telah dikirim ke dashboard staf outlet.")
+                OwnerUiEffect.ShowSnackbar("Laporan ditolak. Notifikasi perbaikan telah dikirim ke staf outlet.")
             )
         }.onFailure { e ->
             state.update { it.copy(isReviewActionLoading = false) }

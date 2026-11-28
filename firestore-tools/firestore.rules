@@ -95,6 +95,19 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
 
+    function isValidNotification() {
+      let data = request.resource.data;
+      return data.title is string
+        && data.description is string
+        && data.is_read is bool
+        && data.recipient_role in ['owner', 'warehouse', 'outlet', 'dev', 'OWNER', 'WAREHOUSE', 'OUTLET', 'DEV'];
+    }
+
+    match /notifications/{docId} {
+      allow read, delete: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidNotification();
+    }
+
     // Internal migration metadata: Admin SDK only
     match /_migrations/{docId} {
       allow read, write: if false;

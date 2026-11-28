@@ -11,6 +11,7 @@ import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.repository.DailyReportRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialDistributionRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
+import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
@@ -33,7 +34,8 @@ class OwnerViewModel(
     private val materialRepository: MaterialRepository,
     private val productRepository: ProductRepository,
     private val materialDistributionRepository: MaterialDistributionRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val notificationRepository: NotificationRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(computeOwnerDerivedState(OwnerUiState(isLoading = true)))
@@ -48,7 +50,8 @@ class OwnerViewModel(
         authRepository = authRepository,
         state = _state,
         effects = _effects,
-        dailyReportRepository = dailyReportRepository
+        dailyReportRepository = dailyReportRepository,
+        notificationRepository = notificationRepository
     )
 
     init {

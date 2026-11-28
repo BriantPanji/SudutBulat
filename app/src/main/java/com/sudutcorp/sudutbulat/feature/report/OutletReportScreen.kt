@@ -136,7 +136,8 @@ fun OutletReportScreen(
     effects: Flow<OutletUiEffect> = emptyFlow(),
     onEvent: (OutletUiEvent) -> Unit = {},
     isDevMode: Boolean = false,
-    onSwitchRoleClick: () -> Unit = {}
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
@@ -220,9 +221,8 @@ fun OutletReportScreen(
             SBPageHeader(
                 eyebrow = eyebrow,
                 title = "Laporan Harian",
-                initials = initials,
-                isAvatarClickable = isDevMode,
-                onAvatarClick = onSwitchRoleClick
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onNotificationClick
             )
         }
 

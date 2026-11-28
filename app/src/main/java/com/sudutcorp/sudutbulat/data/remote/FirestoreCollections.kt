@@ -14,4 +14,5 @@ object FirestoreCollections {
     const val DAILY_REPORT_PRODUCTS = "daily_report_products"
     const val DAILY_REPORT_EXPENSES = "daily_report_expenses"
     const val DAILY_REPORT_DAMAGED_MATERIALS = "daily_report_damaged_materials"
+    const val NOTIFICATIONS = "notifications"
 }

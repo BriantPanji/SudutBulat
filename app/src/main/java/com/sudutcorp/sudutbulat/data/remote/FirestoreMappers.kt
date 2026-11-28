@@ -3,6 +3,7 @@ package com.sudutcorp.sudutbulat.data.remote
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.sudutcorp.sudutbulat.core.util.orDefaultMedan
+import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.DailyReport
 import com.sudutcorp.sudutbulat.data.model.DailyReportDamagedMaterial
 import com.sudutcorp.sudutbulat.data.model.DailyReportExpense
@@ -15,6 +16,7 @@ import com.sudutcorp.sudutbulat.data.model.Material
 import com.sudutcorp.sudutbulat.data.model.MaterialCategory
 import com.sudutcorp.sudutbulat.data.model.MaterialDistribution
 import com.sudutcorp.sudutbulat.data.model.MaterialDistributionItem
+import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Outlet
 import com.sudutcorp.sudutbulat.data.model.Product
 import com.sudutcorp.sudutbulat.data.model.ProductSaleType
@@ -359,5 +361,34 @@ object FirestoreMappers {
         "arrived_at" to arrivedAt,
         "confirmed_at" to confirmedAt,
         "items" to items.map { it.toFirestoreItemMap() }
+    )
+
+    fun DocumentSnapshot.toAppNotification(): AppNotification = AppNotification(
+        id = id,
+        title = getString("title").orEmpty(),
+        description = getString("description").orEmpty(),
+        type = NotificationType.fromString(getString("type")),
+        recipientRole = Role.fromString(getString("recipient_role")) ?: Role.OWNER,
+        recipientOutletId = getString("recipient_outlet_id")?.takeIf { it.isNotBlank() },
+        recipientUserId = getString("recipient_user_id")?.takeIf { it.isNotBlank() },
+        targetOutletId = getString("target_outlet_id")?.takeIf { it.isNotBlank() },
+        targetReportId = getString("target_report_id")?.takeIf { it.isNotBlank() },
+        targetDistributionId = getString("target_distribution_id")?.takeIf { it.isNotBlank() },
+        isRead = getBoolean("is_read") ?: false,
+        createdAt = getTimestamp("created_at") ?: Timestamp.now()
+    )
+
+    fun AppNotification.toFirestoreMap(): Map<String, Any?> = mapOf(
+        "title" to title.trim(),
+        "description" to description.trim(),
+        "type" to type.name,
+        "recipient_role" to recipientRole.firestoreValue,
+        "recipient_outlet_id" to recipientOutletId?.takeIf { it.isNotBlank() },
+        "recipient_user_id" to recipientUserId?.takeIf { it.isNotBlank() },
+        "target_outlet_id" to targetOutletId?.takeIf { it.isNotBlank() },
+        "target_report_id" to targetReportId?.takeIf { it.isNotBlank() },
+        "target_distribution_id" to targetDistributionId?.takeIf { it.isNotBlank() },
+        "is_read" to isRead,
+        "created_at" to createdAt
     )
 }

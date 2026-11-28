@@ -141,6 +141,8 @@ fun RoleTabContent(
     onOutletEvent: (OutletUiEvent) -> Unit = {},
     profileUiState: ProfileUiState = ProfileUiState(),
     onProfileEvent: (ProfileUiEvent) -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     onUpdatePassword: suspend (String, String) -> Result<Unit> = { _, _ ->
         Result.failure(IllegalStateException("Tidak tersedia"))
     },
@@ -154,7 +156,8 @@ fun RoleTabContent(
                 navController = navController,
                 uiState = ownerUiState,
                 isDevMode = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications,
                 onSeeAllOutletsClick = {
                     onOwnerEvent(OwnerUiEvent.OutletTabSelected(OutletTabMode.PERFORMANCE))
                     onSelectTab(1)
@@ -205,7 +208,8 @@ fun RoleTabContent(
                 uiState = ownerUiState,
                 onEvent = onOwnerEvent,
                 isDevMode = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications,
                 onOutletClick = { outletId ->
                     navController.navigateSingle(OwnerSubRoutes.DetailOutlet(outletId))
                 },
@@ -231,7 +235,8 @@ fun RoleTabContent(
                 reportSummary = reportSummary,
                 onEvent = onOwnerEvent,
                 isDevMode = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications,
                 onSeeDetailClick = { period ->
                     navController.navigateSingle(OwnerSubRoutes.DetailReport(period = period, reportId = null))
                 },
@@ -249,9 +254,8 @@ fun RoleTabContent(
                 ownerUiState = ownerUiState,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
-                onNavigateToNotifications = {
-                    navController.navigateSingle(OwnerSubRoutes.Notification)
-                },
+                unreadNotificationCount = unreadNotificationCount,
+                onNavigateToNotifications = onOpenNotifications,
                 onNavigateToAddUser = {
                     navController.navigateSingle(
                         route = OwnerSubRoutes.AddUser(null),
@@ -278,7 +282,8 @@ fun RoleTabContent(
                 effects = warehouseEffects,
                 onEvent = onWarehouseEvent,
                 isDevMode = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications,
                 onOpenCatalogTab = { onSelectTab(1) },
                 onOpenDistributionTab = { onSelectTab(2) }
             )
@@ -288,14 +293,16 @@ fun RoleTabContent(
                 effects = catalogEffects,
                 onEvent = onCatalogEvent,
                 roleEyebrow = "Admin Gudang",
-                initials = if (isDevAccount) "DV" else "BS"
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications
             )
             2 -> DistributionScreen(
                 navController = navController,
                 uiState = warehouseUiState,
                 effects = warehouseEffects,
                 onEvent = onWarehouseEvent,
-                initials = if (isDevAccount) "DV" else "BS"
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications
             )
             3 -> ProfileScreen(
                 navController = navController,
@@ -306,9 +313,8 @@ fun RoleTabContent(
                 onSwitchRoleClick = onOpenRoleSwitcher,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
-                onNavigateToNotifications = {
-                    navController.navigateSingle(OwnerSubRoutes.Notification)
-                },
+                unreadNotificationCount = unreadNotificationCount,
+                onNavigateToNotifications = onOpenNotifications,
                 onUpdatePassword = onUpdatePassword,
                 onPasswordUpdated = onShowMessage
             )
@@ -319,7 +325,8 @@ fun RoleTabContent(
                 uiState = outletUiState,
                 onEvent = onOutletEvent,
                 isDevMode = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher,
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications,
                 onOpenStockTab = { onSelectTab(1) },
                 onOpenReportTab = { onSelectTab(2) }
             )
@@ -329,7 +336,8 @@ fun RoleTabContent(
                 effects = outletEffects,
                 onEvent = onOutletEvent,
                 isDevMode = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications
             )
             2 -> OutletReportScreen(
                 navController = navController,
@@ -337,7 +345,8 @@ fun RoleTabContent(
                 effects = outletEffects,
                 onEvent = onOutletEvent,
                 isDevMode = isDevAccount,
-                onSwitchRoleClick = onOpenRoleSwitcher
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onOpenNotifications
             )
             3 -> ProfileScreen(
                 navController = navController,
@@ -348,9 +357,8 @@ fun RoleTabContent(
                 onSwitchRoleClick = onOpenRoleSwitcher,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
-                onNavigateToNotifications = {
-                    navController.navigateSingle(OwnerSubRoutes.Notification)
-                },
+                unreadNotificationCount = unreadNotificationCount,
+                onNavigateToNotifications = onOpenNotifications,
                 onUpdatePassword = onUpdatePassword,
                 onPasswordUpdated = onShowMessage
             )

@@ -116,7 +116,8 @@ fun DistributionScreen(
     uiState: WarehouseUiState = WarehouseUiState(),
     effects: Flow<WarehouseUiEffect> = emptyFlow(),
     onEvent: (WarehouseUiEvent) -> Unit = {},
-    initials: String = "BS"
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
     val gridState = rememberLazyGridState()
@@ -211,7 +212,8 @@ fun DistributionScreen(
             SBPageHeader(
                 eyebrow = "Admin Gudang",
                 title = "Distribusi",
-                initials = initials
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onNotificationClick
             )
         }
 

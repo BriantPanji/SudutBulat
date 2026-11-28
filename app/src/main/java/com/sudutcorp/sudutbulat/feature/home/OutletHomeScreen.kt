@@ -74,7 +74,8 @@ fun OutletHomeScreen(
     uiState: OutletUiState = OutletUiState(),
     onEvent: (OutletUiEvent) -> Unit = {},
     isDevMode: Boolean = false,
-    onSwitchRoleClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {},
     onOpenStockTab: () -> Unit = {},
     onOpenReportTab: () -> Unit = {}
 ) {
@@ -127,9 +128,8 @@ fun OutletHomeScreen(
             SBPageHeader(
                 eyebrow = if (isDevMode) "Dashboard Outlet • Mode DEV" else "Dashboard Outlet",
                 title = "Halo, $firstName",
-                initials = initials,
-                isAvatarClickable = isDevMode,
-                onAvatarClick = onSwitchRoleClick
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onNotificationClick
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

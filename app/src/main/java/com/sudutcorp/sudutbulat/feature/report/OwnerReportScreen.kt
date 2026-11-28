@@ -78,18 +78,19 @@ fun OwnerReportScreen(
     reportSummary: ReportPeriodSummaryUi = defaultReportPeriodSummary(),
     onEvent: (OwnerUiEvent) -> Unit = {},
     isDevMode: Boolean = false,
-    onSwitchRoleClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {},
     onSeeDetailClick: (String) -> Unit = {},
     onReportItemClick: (String) -> Unit = {}
 ) {
     OwnerReportContent(
         modifier = modifier,
         uiState = uiState,
-        initials = if (isDevMode) "DV" else uiState.ownerInitials,
         reportSummary = reportSummary,
         isDevMode = isDevMode,
+        unreadNotificationCount = unreadNotificationCount,
         onEvent = onEvent,
-        onProfileClick = onSwitchRoleClick,
+        onNotificationClick = onNotificationClick,
         onSeeDetailClick = { onSeeDetailClick(uiState.selectedReportPeriod) },
         onReportItemClick = onReportItemClick
     )
@@ -99,11 +100,11 @@ fun OwnerReportScreen(
 fun OwnerReportContent(
     modifier: Modifier = Modifier,
     uiState: OwnerUiState = OwnerUiState(),
-    initials: String = "AR",
     reportSummary: ReportPeriodSummaryUi = defaultReportPeriodSummary(),
     isDevMode: Boolean = false,
+    unreadNotificationCount: Int = 0,
     onEvent: (OwnerUiEvent) -> Unit = {},
-    onProfileClick: () -> Unit = {},
+    onNotificationClick: () -> Unit = {},
     onSeeDetailClick: () -> Unit = {},
     onReportItemClick: (String) -> Unit = {}
 ) {
@@ -157,11 +158,10 @@ fun OwnerReportContent(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         SBPageHeader(
-            eyebrow = "Owner",
+            eyebrow = if (isDevMode) "Owner • Mode DEV" else "Owner",
             title = if (uiState.reportTabMode == ReportTabMode.SUMMARY) "Laporan" else "Daftar laporan",
-            initials = initials,
-            isAvatarClickable = isDevMode,
-            onAvatarClick = onProfileClick
+            unreadNotificationCount = unreadNotificationCount,
+            onNotificationClick = onNotificationClick
         )
 
         SBSegmentedTabs(

@@ -63,7 +63,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     uiState: OwnerUiState = OwnerUiState(),
     isDevMode: Boolean = false,
-    onSwitchRoleClick: () -> Unit = {},
+    unreadNotificationCount: Int = 0,
+    onNotificationClick: () -> Unit = {},
     onSeeAllOutletsClick: () -> Unit = {},
     onOutletClick: (String) -> Unit = {},
     onReviewReportsClick: () -> Unit = {},
@@ -99,9 +100,8 @@ fun HomeScreen(
             SBPageHeader(
                 eyebrow = if (isDevMode) "Ringkasan bisnis • Mode DEV" else "Ringkasan bisnis",
                 title = "${metrics.greetingPrefix}, $firstName",
-                initials = if (isDevMode) "DV" else uiState.ownerInitials,
-                isAvatarClickable = isDevMode,
-                onAvatarClick = onSwitchRoleClick
+                unreadNotificationCount = unreadNotificationCount,
+                onNotificationClick = onNotificationClick
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

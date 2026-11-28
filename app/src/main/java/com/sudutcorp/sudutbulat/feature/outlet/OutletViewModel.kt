@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Timestamp
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.DailyReport
 import com.sudutcorp.sudutbulat.data.model.DailyReportDamagedMaterial
 import com.sudutcorp.sudutbulat.data.model.DailyReportExpense
@@ -16,6 +17,7 @@ import com.sudutcorp.sudutbulat.data.model.ExpenseCategory
 import com.sudutcorp.sudutbulat.data.model.Material
 import com.sudutcorp.sudutbulat.data.model.MaterialDistribution
 import com.sudutcorp.sudutbulat.data.model.MaterialDistributionItem
+import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Outlet
 import com.sudutcorp.sudutbulat.data.model.Product
 import com.sudutcorp.sudutbulat.data.model.ReportReviewStatus
@@ -37,6 +39,7 @@ import com.sudutcorp.sudutbulat.feature.owner.ReportProductLineUi
 import com.sudutcorp.sudutbulat.data.repository.DailyReportRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialDistributionRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
+import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
@@ -642,7 +645,8 @@ class OutletViewModel(
     private val distributionRepository: MaterialDistributionRepository,
     private val dailyReportRepository: DailyReportRepository,
     private val authRepository: AuthRepository,
-    private val mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader()
+    private val mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader(),
+    private val notificationRepository: NotificationRepository? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(OutletUiState())
@@ -867,16 +871,31 @@ class OutletViewModel(
         }
     }
 
+    private fun assignedOutletDisplayName(outlet: Outlet? = _state.value.assignedOutlet): String {
+        val raw = outlet?.name?.takeIf { it.isNotBlank() } ?: return "Outlet"
+        return if (raw.startsWith("Outlet", ignoreCase = true)) raw else "Outlet $raw"
+    }
+
     private fun toggleAssignedOutletOpen() {
         val outlet = _state.value.assignedOutlet ?: return
         val nextOpen = !outlet.isOpen
+        val displayName = assignedOutletDisplayName(outlet)
         viewModelScope.launch {
             _state.update { it.copy(isActionLoading = true) }
             outletRepository.setOutletOpen(outlet.id, nextOpen)
                 .onSuccess {
                     _state.update { it.copy(isActionLoading = false) }
                     val label = if (nextOpen) "Buka" else "Tutup"
-                    _effects.send(OutletUiEffect.ShowSnackbar("Status Outlet ${outlet.name} diubah ke $label."))
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "$displayName sekarang $label",
+                            description = "Staf ${_state.value.staffName} mengubah status operasional $displayName menjadi $label.",
+                            type = NotificationType.OUTLET_STATUS_CHANGED,
+                            recipientRole = Role.OWNER,
+                            targetOutletId = outlet.id
+                        )
+                    )
+                    _effects.send(OutletUiEffect.ShowSnackbar("Status $displayName diubah ke $label."))
                 }
                 .onFailure { e -> reportError("mengubah status outlet", e) }
         }
@@ -935,14 +954,45 @@ class OutletViewModel(
             }
 
             val confirmedBy = resolveCurrentUser()?.id ?: authRepository.getCurrentUserUid() ?: "staff"
+            val cleanNote = note.trim().ifBlank { "Stok diterima dan dikonfirmasi staf outlet" }
             distributionRepository.confirmDistribution(
                 distributionId = distributionId,
                 confirmedBy = confirmedBy,
-                confirmationNote = note.trim().ifBlank { "Stok diterima dan dikonfirmasi staf outlet" },
+                confirmationNote = cleanNote,
                 updatedItems = updatedItems,
                 status = status,
                 receiptPhotoUrl = uploadedPhotoUrl
             ).onSuccess {
+                val outlet = _state.value.assignedOutlet
+                val outletName = assignedOutletDisplayName(outlet)
+                val isIssue = status == DistributionStatus.PARTIALLY_RECEIVED || status == DistributionStatus.NOT_RECEIVED
+                val totalRec = updatedItems.sumOf { it.quantityReceived ?: 0 }
+                val totalSent = updatedItems.sumOf { it.quantitySent }
+                if (isIssue) {
+                    val issueLabel = if (status == DistributionStatus.NOT_RECEIVED) "tidak diterima" else "diterima sebagian ($totalRec/$totalSent unit)"
+                    val desc = "Distribusi ${dist.type.label.lowercase()} di $outletName $issueLabel. Catatan: $cleanNote"
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Kendala distribusi — $outletName",
+                            description = desc,
+                            type = NotificationType.DISTRIBUTION_ISSUE,
+                            recipientRole = Role.WAREHOUSE,
+                            targetOutletId = outlet?.id,
+                            targetDistributionId = distributionId
+                        )
+                    )
+                } else {
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Distribusi diterima — $outletName",
+                            description = "$outletName mengonfirmasi distribusi ${dist.type.label.lowercase()} diterima lengkap ($totalRec unit).",
+                            type = NotificationType.DISTRIBUTION_CONFIRMED,
+                            recipientRole = Role.WAREHOUSE,
+                            targetOutletId = outlet?.id,
+                            targetDistributionId = distributionId
+                        )
+                    )
+                }
                 _state.update { it.copy(isActionLoading = false) }
                 _effects.send(OutletUiEffect.ShowSnackbar("Penerimaan stok berhasil dikonfirmasi."))
                 _effects.send(OutletUiEffect.DistributionConfirmed)
@@ -966,6 +1016,18 @@ class OutletViewModel(
                 confirmationNote = "Dibatalkan oleh staf outlet",
                 confirmedAt = Timestamp.now()
             ).onSuccess {
+                val outlet = _state.value.assignedOutlet
+                val outletName = assignedOutletDisplayName(outlet)
+                notificationRepository?.createNotification(
+                    AppNotification(
+                        title = "Permintaan distribusi dibatalkan — $outletName",
+                        description = "$outletName membatalkan permintaan distribusi tambahan (${dist.items.size} bahan, ${dist.totalSent} unit).",
+                        type = NotificationType.DISTRIBUTION_REQUEST_CANCELLED,
+                        recipientRole = Role.WAREHOUSE,
+                        targetOutletId = outlet?.id,
+                        targetDistributionId = distributionId
+                    )
+                )
                 _state.update { it.copy(isActionLoading = false) }
                 _effects.send(OutletUiEffect.ShowSnackbar("Permintaan tambahan stok dibatalkan."))
                 _effects.send(OutletUiEffect.StockRequestCancelled)
@@ -1005,7 +1067,19 @@ class OutletViewModel(
                 createdAt = Timestamp.now()
             )
             distributionRepository.createDistribution(distribution, items)
-                .onSuccess {
+                .onSuccess { savedId ->
+                    val outletName = assignedOutletDisplayName(outlet)
+                    val totalQty = items.sumOf { it.quantitySent }
+                    notificationRepository?.createNotification(
+                        AppNotification(
+                            title = "Permintaan distribusi tambahan — $outletName",
+                            description = "$outletName meminta tambahan ${items.size} bahan ($totalQty unit). ${form.note.trim()}".trim(),
+                            type = NotificationType.DISTRIBUTION_REQUESTED,
+                            recipientRole = Role.WAREHOUSE,
+                            targetOutletId = outlet.id,
+                            targetDistributionId = savedId
+                        )
+                    )
                     _state.update {
                         it.copy(
                             showStockRequestSheet = false,
@@ -1271,11 +1345,44 @@ class OutletViewModel(
                 damagedMaterials = damaged,
                 allowRejectedOverride = isRevisingRejected
             )
-                .onSuccess {
+                .onSuccess { savedReportId ->
                     if (isSameCalendarDay(report.date, Timestamp.now())) {
                         val dailyTarget = outlet.dailyTarget.coerceAtLeast(1L)
                         val targetPct = (totalRev.toFloat() / dailyTarget.toFloat()).coerceIn(0f, 1f)
                         outletRepository.updateOutletDailySummary(outlet.id, totalRev, totalSold, targetPct)
+                    }
+                    val outletName = assignedOutletDisplayName(outlet)
+                    val dmgSum = damaged.sumOf { it.quantity }
+                    val highOtherExp = expenses.firstOrNull {
+                        it.category == ExpenseCategory.OTHER && it.amount >= 200_000L
+                    }
+                    val hasAnomaly = dmgSum >= 10 || highOtherExp != null
+                    if (hasAnomaly) {
+                        val reasons = buildList {
+                            if (dmgSum >= 10) add("bahan rusak tinggi ($dmgSum unit)")
+                            if (highOtherExp != null) add("pengeluaran Lainnya ${formatRupiah(highOtherExp.amount)}")
+                        }.joinToString(" • ")
+                        notificationRepository?.createNotification(
+                            AppNotification(
+                                title = "Laporan perlu ditinjau — $outletName",
+                                description = "Laporan harian mencurigakan: $reasons.",
+                                type = NotificationType.REPORT_ANOMALY,
+                                recipientRole = Role.OWNER,
+                                targetOutletId = outlet.id,
+                                targetReportId = savedReportId
+                            )
+                        )
+                    } else if (isRevisingRejected) {
+                        notificationRepository?.createNotification(
+                            AppNotification(
+                                title = "Revisi laporan dikirim — $outletName",
+                                description = "Staf mengirim ulang perbaikan laporan yang sebelumnya ditolak (omzet ${formatRupiah(totalRev)}).",
+                                type = NotificationType.REPORT_REVISION_SUBMITTED,
+                                recipientRole = Role.OWNER,
+                                targetOutletId = outlet.id,
+                                targetReportId = savedReportId
+                            )
+                        )
                     }
                     val successMsg = when {
                         isRevisingRejected -> "Revisi laporan berhasil dikirim ulang untuk ditinjau Owner."
