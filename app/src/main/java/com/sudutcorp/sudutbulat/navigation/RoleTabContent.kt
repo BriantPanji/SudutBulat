@@ -58,10 +58,6 @@ fun RoleTabContent(
     onProfileEvent: (ProfileUiEvent) -> Unit = {},
     unreadNotificationCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
-    onUpdatePassword: suspend (String, String) -> Result<Unit> = { _, _ ->
-        Result.failure(IllegalStateException("Tidak tersedia"))
-    },
-    onShowMessage: (String) -> Unit = {},
     onSelectTab: (Int) -> Unit = {}
 ) {
     when (role) {
@@ -179,9 +175,7 @@ fun RoleTabContent(
                 },
                 onNavigateToCatalog = {
                     navController.navigateSingle(OwnerSubRoutes.Catalog)
-                },
-                onUpdatePassword = onUpdatePassword,
-                onPasswordUpdated = onShowMessage
+                }
             )
         }
         Role.WAREHOUSE -> when (pageIndex) {
@@ -220,9 +214,7 @@ fun RoleTabContent(
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
                 unreadNotificationCount = unreadNotificationCount,
-                onNavigateToNotifications = onOpenNotifications,
-                onUpdatePassword = onUpdatePassword,
-                onPasswordUpdated = onShowMessage
+                onNavigateToNotifications = onOpenNotifications
             )
         }
         Role.OUTLET -> when (pageIndex) {
@@ -259,9 +251,7 @@ fun RoleTabContent(
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
                 unreadNotificationCount = unreadNotificationCount,
-                onNavigateToNotifications = onOpenNotifications,
-                onUpdatePassword = onUpdatePassword,
-                onPasswordUpdated = onShowMessage
+                onNavigateToNotifications = onOpenNotifications
             )
         }
     }

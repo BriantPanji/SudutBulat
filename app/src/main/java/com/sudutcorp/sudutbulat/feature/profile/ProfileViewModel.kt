@@ -32,13 +32,23 @@ data class ProfileIdentityUi(
     val photoUrl: String?
 )
 
+data class ChangePasswordUiState(
+    val isSheetVisible: Boolean = false,
+    val currentPassword: String = "",
+    val newPassword: String = "",
+    val confirmPassword: String = "",
+    val isSubmitting: Boolean = false,
+    val errorMessage: String? = null
+)
+
 @Immutable
 data class ProfileUiState(
     val users: List<User> = emptyList(),
     val localPhotoOverrides: Map<String, String?> = emptyMap(),
     val isPhotoUpdating: Boolean = false,
     val showPhotoOptionsSheet: Boolean = false,
-    val showDeletePhotoConfirmDialog: Boolean = false
+    val showDeletePhotoConfirmDialog: Boolean = false,
+    val changePassword: ChangePasswordUiState = ChangePasswordUiState()
 )
 
 sealed interface ProfileUiEvent {
@@ -60,6 +70,12 @@ sealed interface ProfileUiEvent {
     }
     data class ConfirmDeleteProfilePhoto(val userId: String) : ProfileUiEvent
     data class PhotoProcessFailed(val errorMessage: String) : ProfileUiEvent
+    data object OpenChangePasswordSheet : ProfileUiEvent
+    data object DismissChangePasswordSheet : ProfileUiEvent
+    data class CurrentPasswordChanged(val value: String) : ProfileUiEvent
+    data class NewPasswordChanged(val value: String) : ProfileUiEvent
+    data class ConfirmPasswordChanged(val value: String) : ProfileUiEvent
+    data object SubmitChangePassword : ProfileUiEvent
 }
 
 sealed interface ProfileUiEffect {
@@ -194,6 +210,89 @@ class ProfileViewModel(
                     _effects.send(ProfileUiEffect.ShowSnackbar(event.errorMessage))
                 }
             }
+            ProfileUiEvent.OpenChangePasswordSheet -> {
+                _state.update {
+                    it.copy(changePassword = ChangePasswordUiState(isSheetVisible = true))
+                }
+            }
+            ProfileUiEvent.DismissChangePasswordSheet -> {
+                if (!_state.value.changePassword.isSubmitting) {
+                    _state.update { it.copy(changePassword = ChangePasswordUiState()) }
+                }
+            }
+            is ProfileUiEvent.CurrentPasswordChanged -> {
+                _state.update {
+                    it.copy(
+                        changePassword = it.changePassword.copy(
+                            currentPassword = event.value,
+                            errorMessage = null
+                        )
+                    )
+                }
+            }
+            is ProfileUiEvent.NewPasswordChanged -> {
+                _state.update {
+                    it.copy(
+                        changePassword = it.changePassword.copy(
+                            newPassword = event.value,
+                            errorMessage = null
+                        )
+                    )
+                }
+            }
+            is ProfileUiEvent.ConfirmPasswordChanged -> {
+                _state.update {
+                    it.copy(
+                        changePassword = it.changePassword.copy(
+                            confirmPassword = event.value,
+                            errorMessage = null
+                        )
+                    )
+                }
+            }
+            ProfileUiEvent.SubmitChangePassword -> {
+                submitChangePassword()
+            }
+        }
+    }
+
+    private fun submitChangePassword() {
+        val form = _state.value.changePassword
+        if (form.isSubmitting) return
+
+        val validationError = when {
+            form.currentPassword.isBlank() -> "Kata sandi saat ini wajib diisi."
+            form.newPassword.length < 6 -> "Kata sandi baru minimal 6 karakter."
+            form.newPassword == form.currentPassword -> "Kata sandi baru tidak boleh sama dengan kata sandi saat ini."
+            form.confirmPassword != form.newPassword -> "Konfirmasi kata sandi baru tidak cocok."
+            else -> null
+        }
+        if (validationError != null) {
+            _state.update {
+                it.copy(changePassword = it.changePassword.copy(errorMessage = validationError))
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(changePassword = it.changePassword.copy(isSubmitting = true, errorMessage = null))
+            }
+            authRepository.updatePassword(form.currentPassword, form.newPassword)
+                .onSuccess {
+                    _state.update { it.copy(changePassword = ChangePasswordUiState()) }
+                    _effects.send(ProfileUiEffect.ShowSnackbar("Kata sandi berhasil diperbarui."))
+                }
+                .onFailure { e ->
+                    _state.update {
+                        it.copy(
+                            changePassword = it.changePassword.copy(
+                                isSubmitting = false,
+                                errorMessage = e.localizedMessage ?: "Gagal memperbarui kata sandi."
+                            )
+                        )
+                    }
+                }
         }
     }
 

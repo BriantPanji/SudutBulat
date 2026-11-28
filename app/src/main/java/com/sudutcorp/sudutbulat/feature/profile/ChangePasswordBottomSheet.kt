@@ -1,0 +1,266 @@
+package com.sudutcorp.sudutbulat.feature.profile
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.components.SBInlineAlert
+import com.sudutcorp.sudutbulat.core.components.SBPasswordTextField
+import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChangePasswordBottomSheet(
+    state: ChangePasswordUiState,
+    onCurrentPasswordChange: (String) -> Unit,
+    onNewPasswordChange: (String) -> Unit,
+    onConfirmPasswordChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusManager = LocalFocusManager.current
+    val newPasswordFocus = remember { FocusRequester() }
+    val confirmPasswordFocus = remember { FocusRequester() }
+
+    val hasMinLength = state.newPassword.length >= 6
+    val isDifferentFromCurrent = state.newPassword.isNotEmpty() && state.newPassword != state.currentPassword
+    val isConfirmMatched = state.confirmPassword.isNotEmpty() && state.confirmPassword == state.newPassword
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = SBColor.Primary_100
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lock),
+                            contentDescription = null,
+                            tint = SBColor.Primary_550,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Ganti kata sandi",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SBColor.Grey_700
+                    )
+                    Text(
+                        text = "Masukkan kata sandi saat ini untuk memverifikasi akun Anda.",
+                        fontSize = 13.sp,
+                        color = SBColor.Grey_500
+                    )
+                }
+            }
+
+            SBPasswordTextField(
+                label = "Kata sandi saat ini",
+                value = state.currentPassword,
+                placeholder = "Masukkan kata sandi saat ini",
+                onValueChange = onCurrentPasswordChange,
+                enabled = !state.isSubmitting,
+                imeAction = ImeAction.Next,
+                onImeAction = { newPasswordFocus.requestFocus() }
+            )
+
+            SBPasswordTextField(
+                label = "Kata sandi baru",
+                value = state.newPassword,
+                placeholder = "Minimal 6 karakter",
+                onValueChange = onNewPasswordChange,
+                modifier = Modifier.focusRequester(newPasswordFocus),
+                enabled = !state.isSubmitting,
+                imeAction = ImeAction.Next,
+                onImeAction = { confirmPasswordFocus.requestFocus() }
+            )
+
+            SBPasswordTextField(
+                label = "Konfirmasi kata sandi baru",
+                value = state.confirmPassword,
+                placeholder = "Ulangi kata sandi baru",
+                onValueChange = onConfirmPasswordChange,
+                modifier = Modifier.focusRequester(confirmPasswordFocus),
+                enabled = !state.isSubmitting,
+                isError = state.confirmPassword.isNotEmpty() && !isConfirmMatched,
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    if (!state.isSubmitting) {
+                        focusManager.clearFocus()
+                        onSubmit()
+                    }
+                }
+            )
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = SBColor.Grey_100
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PasswordRuleRow(label = "Minimal 6 karakter", satisfied = hasMinLength)
+                    PasswordRuleRow(label = "Berbeda dari kata sandi saat ini", satisfied = isDifferentFromCurrent)
+                    PasswordRuleRow(label = "Konfirmasi kata sandi cocok", satisfied = isConfirmMatched)
+                }
+            }
+
+            state.errorMessage?.let { error ->
+                SBInlineAlert(message = error, isError = true)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = onDismiss,
+                    enabled = !state.isSubmitting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SBColor.Grey_100,
+                        contentColor = SBColor.Grey_700
+                    )
+                ) {
+                    Text(
+                        text = "Batal",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onSubmit()
+                    },
+                    enabled = !state.isSubmitting &&
+                        state.currentPassword.isNotBlank() &&
+                        hasMinLength &&
+                        isDifferentFromCurrent &&
+                        isConfirmMatched,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SBColor.Primary_550,
+                        contentColor = Color.White
+                    )
+                ) {
+                    if (state.isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = "Simpan kata sandi",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PasswordRuleRow(
+    label: String,
+    satisfied: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            modifier = Modifier.size(18.dp),
+            shape = CircleShape,
+            color = if (satisfied) SBColor.Success_100 else SBColor.Grey_200
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (satisfied) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = SBColor.Success_600,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (satisfied) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (satisfied) SBColor.Success_600 else SBColor.Grey_500
+        )
+    }
+}

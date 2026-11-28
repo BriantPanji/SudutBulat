@@ -14,34 +14,38 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sudutcorp.sudutbulat.data.model.Role
@@ -63,11 +67,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.components.SBInlineAlert
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -101,8 +107,6 @@ fun LoginScreen(
 
     val coordsRef = remember { LoginCoordsRef() }
     var focusedField by remember { mutableStateOf<FocusedLoginField?>(null) }
-    var showResetDialog by remember { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
 
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val latestImeBottomPx by rememberUpdatedState(imeBottomPx)
@@ -172,7 +176,7 @@ fun LoginScreen(
                         onLoginChange = viewModel::onLoginChanged,
                         onPasswordChange = viewModel::onPasswordChanged,
                         onSubmit = { viewModel.login(onSuccess = onLoginSuccess) },
-                        onForgotPasswordClick = { showResetDialog = true },
+                        onForgotPasswordClick = viewModel::openForgotPasswordSheet,
                         onLoginPositioned = { coordsRef.loginField = it },
                         onPasswordPositioned = { coordsRef.passwordField = it },
                         onLoginFocusChanged = { isFocused ->
@@ -203,68 +207,262 @@ fun LoginScreen(
         }
     }
 
-    if (showResetDialog) {
-        var resetEmail by remember { mutableStateOf(uiState.loginInput.takeIf { it.contains("@") }.orEmpty()) }
-        var isSending by remember { mutableStateOf(false) }
-        var statusMessage by remember { mutableStateOf<String?>(null) }
-        var isError by remember { mutableStateOf(false) }
+    if (uiState.forgotPassword.isSheetVisible) {
+        ForgotPasswordBottomSheet(
+            state = uiState.forgotPassword,
+            onEmailChange = viewModel::onForgotPasswordEmailChanged,
+            onSubmit = viewModel::submitForgotPassword,
+            onDismiss = viewModel::dismissForgotPasswordSheet
+        )
+    }
+}
 
-        AlertDialog(
-            onDismissRequest = { if (!isSending) showResetDialog = false },
-            containerColor = Color.White,
-            title = { Text("Reset kata sandi", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Masukkan email akun untuk menerima tautan reset kata sandi.", fontSize = 13.sp, color = SBColor.Grey_600)
-                    OutlinedTextField(
-                        value = resetEmail,
-                        onValueChange = { resetEmail = it; statusMessage = null },
-                        label = { Text("Email") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ForgotPasswordBottomSheet(
+    state: ForgotPasswordUiState,
+    onEmailChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusManager = LocalFocusManager.current
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (state.isEmailSent) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(60.dp),
+                        shape = CircleShape,
+                        color = SBColor.Success_100
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_check),
+                                contentDescription = "Tautan terkirim",
+                                tint = SBColor.Success_600,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Tautan reset terkirim",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SBColor.Grey_700,
+                        textAlign = TextAlign.Center
                     )
-                    statusMessage?.let { msg ->
+
+                    Text(
+                        text = "Kami telah mengirimkan tautan untuk mengatur ulang kata sandi ke ${state.email}. Periksa kotak masuk atau folder spam Anda.",
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = SBColor.Grey_500,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SBColor.Primary_550,
+                            contentColor = Color.White
+                        )
+                    ) {
                         Text(
-                            text = msg,
-                            fontSize = 12.sp,
+                            text = "Kembali ke Login",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    TextButton(
+                        onClick = onSubmit,
+                        enabled = !state.isSubmitting
+                    ) {
+                        Text(
+                            text = "Tidak menerima email? Kirim ulang",
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isError) MaterialTheme.colorScheme.error else SBColor.Success_600
+                            color = SBColor.Primary_550
                         )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !isSending,
-                    onClick = {
-                        coroutineScope.launch {
-                            isSending = true
-                            statusMessage = null
-                            viewModel.sendPasswordResetEmail(resetEmail)
-                                .onSuccess {
-                                    isSending = false
-                                    isError = false
-                                    statusMessage = "Tautan reset kata sandi telah dikirim ke $resetEmail."
-                                }
-                                .onFailure { e ->
-                                    isSending = false
-                                    isError = true
-                                    statusMessage = e.localizedMessage ?: "Gagal mengirim email reset."
-                                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = SBColor.Primary_100
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_lock),
+                                contentDescription = null,
+                                tint = SBColor.Primary_550,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
-                ) {
-                    if (isSending) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Kirim", fontWeight = FontWeight.Bold, color = SBColor.Primary_550)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Lupa kata sandi?",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SBColor.Grey_700
+                        )
+                        Text(
+                            text = "Tautan reset akan dikirim ke email akun Anda.",
+                            fontSize = 13.sp,
+                            color = SBColor.Grey_500
+                        )
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(enabled = !isSending, onClick = { showResetDialog = false }) { Text("Tutup") }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Alamat email",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SBColor.Grey_700
+                    )
+                    OutlinedTextField(
+                        value = state.email,
+                        onValueChange = onEmailChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.isSubmitting,
+                        isError = state.errorMessage != null,
+                        placeholder = {
+                            Text(
+                                text = "nama@email.com",
+                                fontSize = 14.sp,
+                                color = SBColor.Grey_500
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_user),
+                                contentDescription = null,
+                                tint = if (state.errorMessage != null) SBColor.Primary_550 else SBColor.Grey_500,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (!state.isSubmitting) {
+                                    focusManager.clearFocus()
+                                    onSubmit()
+                                }
+                            }
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = SBColor.Primary_550,
+                            unfocusedBorderColor = SBColor.Grey_200,
+                            errorBorderColor = SBColor.Primary_550,
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            disabledContainerColor = SBColor.Grey_100,
+                            focusedTextColor = SBColor.Grey_700,
+                            unfocusedTextColor = SBColor.Grey_700,
+                            cursorColor = SBColor.Primary_550
+                        )
+                    )
+                }
+
+                state.errorMessage?.let { error ->
+                    SBInlineAlert(message = error, isError = true)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = onDismiss,
+                        enabled = !state.isSubmitting,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SBColor.Grey_100,
+                            contentColor = SBColor.Grey_700
+                        )
+                    ) {
+                        Text(
+                            text = "Batal",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSubmit()
+                        },
+                        enabled = !state.isSubmitting && state.email.isNotBlank(),
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SBColor.Primary_550,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        if (state.isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text(
+                                text = "Kirim tautan",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
-        )
+        }
     }
 }
 

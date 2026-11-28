@@ -2,8 +2,12 @@ package com.sudutcorp.sudutbulat.data.auth
 
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.DocumentSnapshot
@@ -360,18 +364,43 @@ open class AuthRepository(
         val cleanEmail = email.trim().lowercase()
         require(isEmail(cleanEmail)) { "Masukkan alamat email yang valid." }
         val currentAuth = auth ?: throw IllegalStateException("Layanan autentikasi tidak tersedia.")
-        currentAuth.sendPasswordResetEmail(cleanEmail).await()
+        try {
+            currentAuth.sendPasswordResetEmail(cleanEmail).await()
+        } catch (e: FirebaseAuthInvalidUserException) {
+            throw IllegalStateException("Email tidak terdaftar pada sistem.", e)
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            throw IllegalArgumentException("Format alamat email tidak valid.", e)
+        } catch (e: FirebaseTooManyRequestsException) {
+            throw IllegalStateException("Terlalu banyak permintaan. Coba beberapa saat lagi.", e)
+        } catch (e: FirebaseNetworkException) {
+            throw IllegalStateException("Gagal terhubung ke server. Periksa koneksi internet Anda.", e)
+        }
     }
 
     open suspend fun updatePassword(currentPassword: String, newPassword: String): Result<Unit> = runCatching {
         require(currentPassword.isNotBlank()) { "Kata sandi saat ini wajib diisi." }
         require(newPassword.length >= 6) { "Kata sandi baru minimal 6 karakter." }
+        require(newPassword != currentPassword) {
+            "Kata sandi baru tidak boleh sama dengan kata sandi saat ini."
+        }
         val currentUser = auth?.currentUser
             ?: throw IllegalStateException("Sesi Firebase Auth tidak aktif. Silakan login ulang.")
         val email = currentUser.email
             ?: throw IllegalStateException("Email akun tidak ditemukan.")
         val credential = EmailAuthProvider.getCredential(email, currentPassword)
-        currentUser.reauthenticate(credential).await()
-        currentUser.updatePassword(newPassword).await()
+        try {
+            currentUser.reauthenticate(credential).await()
+            currentUser.updatePassword(newPassword).await()
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            throw IllegalArgumentException("Kata sandi saat ini salah.", e)
+        } catch (e: FirebaseAuthWeakPasswordException) {
+            throw IllegalArgumentException("Kata sandi baru terlalu lemah (minimal 6 karakter).", e)
+        } catch (e: FirebaseAuthRecentLoginRequiredException) {
+            throw IllegalStateException("Sesi terlalu lama. Silakan keluar dan masuk kembali.", e)
+        } catch (e: FirebaseTooManyRequestsException) {
+            throw IllegalStateException("Terlalu banyak percobaan. Coba beberapa saat lagi.", e)
+        } catch (e: FirebaseNetworkException) {
+            throw IllegalStateException("Gagal terhubung ke server. Periksa koneksi internet Anda.", e)
+        }
     }
 }

@@ -220,10 +220,6 @@ fun MainScreen(
         }
     }
 
-    val onShowMessage: (String) -> Unit = { msg ->
-        showQuickSnackbar(msg)
-    }
-
     val navItems = remember(userRole) { getNavItemsForRole(userRole) }
     val onOwnerEvent: (OwnerUiEvent) -> Unit = remember(ownerViewModel) {
         { event -> ownerViewModel?.onEvent(event) }
@@ -395,8 +391,6 @@ fun MainScreen(
                         onProfileEvent = onProfileEvent,
                         unreadNotificationCount = notificationUiState.unreadCount,
                         onOpenNotifications = onOpenNotifications,
-                        onUpdatePassword = appContainer.authRepository::updatePassword,
-                        onShowMessage = onShowMessage,
                         onSelectTab = onSelectTab
                     )
                 }

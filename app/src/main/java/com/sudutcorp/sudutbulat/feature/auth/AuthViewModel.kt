@@ -2,12 +2,22 @@ package com.sudutcorp.sudutbulat.feature.auth
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.model.Role
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ForgotPasswordUiState(
+    val isSheetVisible: Boolean = false,
+    val email: String = "",
+    val isSubmitting: Boolean = false,
+    val isEmailSent: Boolean = false,
+    val errorMessage: String? = null
+)
 
 @Immutable
 data class AuthUiState(
@@ -16,7 +26,8 @@ data class AuthUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val isSuccess: Boolean = false,
-    val userRole: Role = Role.OWNER
+    val userRole: Role = Role.OWNER,
+    val forgotPassword: ForgotPasswordUiState = ForgotPasswordUiState()
 )
 
 class AuthViewModel(
@@ -81,7 +92,79 @@ class AuthViewModel(
         _uiState.update { AuthUiState() }
     }
 
-    suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
-        return repository.sendPasswordResetEmail(email)
+    fun openForgotPasswordSheet() {
+        val prefilledEmail = _uiState.value.loginInput.trim().takeIf { it.contains("@") }.orEmpty()
+        _uiState.update {
+            it.copy(
+                forgotPassword = ForgotPasswordUiState(
+                    isSheetVisible = true,
+                    email = prefilledEmail
+                )
+            )
+        }
+    }
+
+    fun dismissForgotPasswordSheet() {
+        if (_uiState.value.forgotPassword.isSubmitting) return
+        _uiState.update { it.copy(forgotPassword = ForgotPasswordUiState()) }
+    }
+
+    fun onForgotPasswordEmailChanged(value: String) {
+        _uiState.update {
+            it.copy(
+                forgotPassword = it.forgotPassword.copy(
+                    email = value,
+                    errorMessage = null,
+                    isEmailSent = false
+                )
+            )
+        }
+    }
+
+    fun submitForgotPassword() {
+        val current = _uiState.value.forgotPassword
+        if (current.isSubmitting) return
+        val email = current.email.trim()
+        if (email.isBlank()) {
+            _uiState.update {
+                it.copy(forgotPassword = it.forgotPassword.copy(errorMessage = "Alamat email wajib diisi."))
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    forgotPassword = it.forgotPassword.copy(
+                        isSubmitting = true,
+                        errorMessage = null
+                    )
+                )
+            }
+            repository.sendPasswordResetEmail(email)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            forgotPassword = it.forgotPassword.copy(
+                                email = email,
+                                isSubmitting = false,
+                                isEmailSent = true,
+                                errorMessage = null
+                            )
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            forgotPassword = it.forgotPassword.copy(
+                                isSubmitting = false,
+                                isEmailSent = false,
+                                errorMessage = e.localizedMessage ?: "Gagal mengirim tautan reset kata sandi."
+                            )
+                        )
+                    }
+                }
+        }
     }
 }

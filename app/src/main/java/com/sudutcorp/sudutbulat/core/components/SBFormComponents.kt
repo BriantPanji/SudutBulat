@@ -23,6 +23,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -34,7 +35,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -181,14 +187,113 @@ fun SBSelectField(
 }
 
 @Composable
+fun SBPasswordTextField(
+    label: String,
+    value: String,
+    placeholder: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isError: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next,
+    onImeAction: () -> Unit = {}
+) {
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = SBColor.Grey_700
+        )
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
+            isError = isError,
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    fontSize = 14.sp,
+                    color = SBColor.Grey_500
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = if (isError) SBColor.Primary_550 else SBColor.Grey_500,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = {
+                IconButton(
+                    onClick = { passwordVisible = !passwordVisible },
+                    enabled = enabled
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = if (passwordVisible) R.drawable.ic_eye_off else R.drawable.ic_eye
+                        ),
+                        contentDescription = if (passwordVisible) {
+                            "Sembunyikan kata sandi"
+                        } else {
+                            "Tampilkan kata sandi"
+                        },
+                        tint = SBColor.Grey_500,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            singleLine = true,
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = imeAction
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { onImeAction() },
+                onDone = { onImeAction() }
+            ),
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = SBColor.Primary_550,
+                unfocusedBorderColor = SBColor.Grey_200,
+                errorBorderColor = SBColor.Primary_550,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                disabledContainerColor = SBColor.Grey_100,
+                focusedTextColor = SBColor.Grey_700,
+                unfocusedTextColor = SBColor.Grey_700,
+                cursorColor = SBColor.Primary_550
+            )
+        )
+    }
+}
+
+@Composable
 fun SBInlineAlert(
     message: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isError: Boolean = false
 ) {
+    val containerColor = if (isError) SBColor.Error_100 else SBColor.Secondary_100
+    val contentColor = if (isError) SBColor.Primary_550 else SBColor.Secondary_500
+    val iconRes = if (isError) R.drawable.ic_warning else R.drawable.ic_info
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = SBColor.Secondary_100
+        color = containerColor
     ) {
         Row(
             modifier = Modifier
@@ -198,16 +303,17 @@ fun SBInlineAlert(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painter = painterResource(id = R.drawable.ic_info),
+                painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = SBColor.Secondary_500,
+                tint = contentColor,
                 modifier = Modifier.size(20.dp)
             )
             Text(
                 text = message,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Medium,
-                color = SBColor.Secondary_500,
+                color = contentColor,
                 modifier = Modifier.weight(1f)
             )
         }
