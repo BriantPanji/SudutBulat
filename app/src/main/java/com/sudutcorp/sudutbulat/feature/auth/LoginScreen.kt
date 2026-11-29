@@ -1,5 +1,6 @@
 package com.sudutcorp.sudutbulat.feature.auth
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,11 +14,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,7 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -40,25 +41,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.sudutcorp.sudutbulat.data.model.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -67,145 +64,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.components.SBInlineAlert
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
-import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
+import com.sudutcorp.sudutbulat.data.model.Role
 
-private val HeaderMaxHeight = 260.dp
-private val HeaderMinHeight = 20.dp
-
-private enum class FocusedLoginField {
-    LOGIN,
-    PASSWORD
-}
-
-// Plain non-snapshot holder so writing layout coordinates never triggers recomposition
-private class LoginCoordsRef {
-    var box: LayoutCoordinates? = null
-    var loginField: LayoutCoordinates? = null
-    var passwordField: LayoutCoordinates? = null
-}
+private val HeaderMaxHeight = 232.dp
+private val HeaderMinHeight = 64.dp
 
 @Composable
 fun LoginScreen(
     modifier: Modifier = Modifier,
-    viewModel: AuthViewModel = remember { AuthViewModel() },
+    viewModel: AuthViewModel = viewModel(),
     onLoginSuccess: (Role) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val focusManager = LocalFocusManager.current
-    val scrollState = rememberScrollState()
-    val density = LocalDensity.current
-    val collapseRangePx = with(density) { (HeaderMaxHeight - HeaderMinHeight).toPx() }
 
-    val coordsRef = remember { LoginCoordsRef() }
-    var focusedField by remember { mutableStateOf<FocusedLoginField?>(null) }
-
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val latestImeBottomPx by rememberUpdatedState(imeBottomPx)
-    val isImeVisible = imeBottomPx > 0
-
-    suspend fun scrollFocusedFieldToCenter(field: FocusedLoginField, currentImeBottomPx: Int) {
-        val containerCoords = coordsRef.box?.takeIf { it.isAttached } ?: return
-        val fieldCoords = when (field) {
-            FocusedLoginField.LOGIN -> coordsRef.loginField
-            FocusedLoginField.PASSWORD -> coordsRef.passwordField
-        }?.takeIf { it.isAttached } ?: return
-
-        val fieldCenterInBox = containerCoords.localPositionOf(
-            fieldCoords,
-            Offset(0f, fieldCoords.size.height / 2f)
-        ).y
-        val visibleTop = with(density) { HeaderMinHeight.toPx() }
-        val visibleBottom = (containerCoords.size.height - currentImeBottomPx).toFloat().coerceAtLeast(visibleTop)
-        val targetCenterInBox = (visibleTop + visibleBottom) / 2f
-        val deltaScroll = fieldCenterInBox - targetCenterInBox
-        val targetScroll = (scrollState.value + deltaScroll)
-            .roundToInt()
-            .coerceIn(0, scrollState.maxValue)
-
-        scrollState.animateScrollTo(targetScroll)
-    }
-
-    LaunchedEffect(focusedField) {
-        val field = focusedField ?: return@LaunchedEffect
-        withFrameNanos { }
-        scrollFocusedFieldToCenter(field, latestImeBottomPx)
-    }
-
-    LaunchedEffect(isImeVisible) {
-        val field = focusedField ?: return@LaunchedEffect
-        if (isImeVisible) {
-            delay(150)
-            scrollFocusedFieldToCenter(field, latestImeBottomPx)
-        }
-    }
-
-    Scaffold(modifier = modifier) { innerPadding ->
-        Box(
-            Modifier
-                .fillMaxSize()
-                .onPlaced { coordsRef.box = it }
-                .pointerInput(Unit) {
-                    detectTapGestures(onTap = { focusManager.clearFocus() })
-                }
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-            ) {
-                Spacer(Modifier.height(HeaderMaxHeight))
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(24.dp, 16.dp),
-                    Arrangement.spacedBy(24.dp)
-                ) {
-                    LoginTextBody()
-                    LoginFormSection(
-                        uiState = uiState,
-                        onLoginChange = viewModel::onLoginChanged,
-                        onPasswordChange = viewModel::onPasswordChanged,
-                        onSubmit = { viewModel.login(onSuccess = onLoginSuccess) },
-                        onForgotPasswordClick = viewModel::openForgotPasswordSheet,
-                        onLoginPositioned = { coordsRef.loginField = it },
-                        onPasswordPositioned = { coordsRef.passwordField = it },
-                        onLoginFocusChanged = { isFocused ->
-                            if (isFocused) {
-                                focusedField = FocusedLoginField.LOGIN
-                            } else if (focusedField == FocusedLoginField.LOGIN) {
-                                focusedField = null
-                            }
-                        },
-                        onPasswordFocusChanged = { isFocused ->
-                            if (isFocused) {
-                                focusedField = FocusedLoginField.PASSWORD
-                            } else if (focusedField == FocusedLoginField.PASSWORD) {
-                                focusedField = null
-                            }
-                        }
-                    )
-                }
-                if (isImeVisible) {
-                    Spacer(Modifier.height(320.dp))
-                } else {
-                    Spacer(Modifier.height(32.dp))
-                }
-            }
-            LoginHeader(
-                collapseFractionProvider = { (scrollState.value / collapseRangePx).coerceIn(0f, 1f) }
-            )
-        }
-    }
+    LoginContent(
+        uiState = uiState,
+        onLoginChange = viewModel::onLoginChanged,
+        onPasswordChange = viewModel::onPasswordChanged,
+        onSubmit = { viewModel.login(onSuccess = onLoginSuccess) },
+        onForgotPasswordClick = viewModel::openForgotPasswordSheet,
+        modifier = modifier
+    )
 
     if (uiState.forgotPassword.isSheetVisible) {
         ForgotPasswordBottomSheet(
@@ -213,6 +103,451 @@ fun LoginScreen(
             onEmailChange = viewModel::onForgotPasswordEmailChanged,
             onSubmit = viewModel::submitForgotPassword,
             onDismiss = viewModel::dismissForgotPasswordSheet
+        )
+    }
+}
+
+@Composable
+private fun LoginContent(
+    uiState: AuthUiState,
+    onLoginChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onForgotPasswordClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val focusManager = LocalFocusManager.current
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val collapseRangePx = with(density) { (HeaderMaxHeight - HeaderMinHeight).toPx() }
+
+    Scaffold(
+        modifier = modifier,
+        containerColor = Color.White,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { focusManager.clearFocus() })
+                }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(scrollState)
+            ) {
+                Spacer(
+                    modifier = Modifier
+                        .statusBarsPadding()
+                        .height(HeaderMaxHeight)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
+                    LoginTextBody()
+
+                    LoginFormSection(
+                        uiState = uiState,
+                        onLoginChange = onLoginChange,
+                        onPasswordChange = onPasswordChange,
+                        onSubmit = onSubmit,
+                        onForgotPasswordClick = onForgotPasswordClick
+                    )
+
+                    LoginFooterNote()
+                }
+            }
+
+            LoginHeader(
+                collapseFractionProvider = { (scrollState.value / collapseRangePx).coerceIn(0f, 1f) }
+            )
+        }
+    }
+}
+
+@Composable
+fun LoginHeader(
+    modifier: Modifier = Modifier,
+    collapseFractionProvider: () -> Float = { 0f }
+) {
+    // Reading scrollState inside LoginHeader isolates scroll recompositions from LoginFormSection
+    val collapseFraction = collapseFractionProvider()
+    val contentHeight = lerp(HeaderMaxHeight, HeaderMinHeight, collapseFraction)
+    val corner = lerp(34.dp, 14.dp, collapseFraction)
+    val logoSize = lerp(46.dp, 26.dp, collapseFraction)
+    val fontSize = lerp(34.sp, 20.sp, collapseFraction)
+    val spacing = lerp(10.dp, 8.dp, collapseFraction)
+    val taglineHeight = lerp(34.dp, 0.dp, (collapseFraction * 1.6f).coerceIn(0f, 1f))
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = corner, bottomEnd = corner))
+            .drawWithCache {
+                val gradient = Brush.verticalGradient(
+                    colors = listOf(SBColor.Primary_400, SBColor.Primary_550)
+                )
+                val accentCircleLight = SBColor.Secondary_100.copy(alpha = 0.09f)
+                val accentCircleSoft = Color.White.copy(alpha = 0.06f)
+                onDrawBehind {
+                    drawRect(brush = gradient)
+                    drawCircle(
+                        color = accentCircleLight,
+                        radius = size.width * 0.42f,
+                        center = Offset(size.width * 0.92f, size.height * 0.12f)
+                    )
+                    drawCircle(
+                        color = accentCircleSoft,
+                        radius = size.width * 0.34f,
+                        center = Offset(size.width * 0.08f, size.height * 0.95f)
+                    )
+                }
+            }
+            .statusBarsPadding()
+            .height(contentHeight),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.lg_sudutbulat_icon),
+                    contentDescription = "Logo SudutBulat",
+                    modifier = Modifier.size(logoSize),
+                    colorFilter = ColorFilter.tint(SBColor.Secondary_100)
+                )
+                Spacer(Modifier.width(spacing))
+                Text(
+                    text = "SudutBulat",
+                    fontSize = fontSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = SBColor.Secondary_100,
+                    letterSpacing = (-0.5).sp
+                )
+            }
+
+            if (taglineHeight > 1.dp) {
+                Box(
+                    modifier = Modifier
+                        .height(taglineHeight)
+                        .graphicsLayer {
+                            alpha = (1f - collapseFraction * 1.9f).coerceIn(0f, 1f)
+                        },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = Color.White.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = "Operasional UMKM Tahu Bulat",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = SBColor.Secondary_100,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LoginTextBody(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "Selamat datang kembali",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = SBColor.Primary_550
+        )
+        Text(
+            text = "Masuk ke akun Anda",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = SBColor.Grey_700,
+            letterSpacing = (-0.4).sp
+        )
+        Text(
+            text = stringResource(R.string.login_text_body),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            color = SBColor.Grey_500
+        )
+    }
+}
+
+@Composable
+fun LoginFormSection(
+    uiState: AuthUiState,
+    onLoginChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
+    onForgotPasswordClick: () -> Unit = {}
+) {
+    val focusManager = LocalFocusManager.current
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    val hasError = !uiState.errorMessage.isNullOrBlank()
+    val canSubmit = !uiState.isLoading &&
+        uiState.loginInput.isNotBlank() &&
+        uiState.passwordInput.isNotBlank()
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        OutlinedTextField(
+            value = uiState.loginInput,
+            onValueChange = onLoginChange,
+            enabled = !uiState.isLoading,
+            isError = hasError,
+            label = { Text("Email atau kode login") },
+            placeholder = {
+                Text(
+                    text = "Contoh: owner atau nama@email.com",
+                    fontSize = 13.sp,
+                    color = SBColor.Grey_400
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_user),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = if (uiState.loginInput.isNotEmpty() && !uiState.isLoading) {
+                {
+                    IconButton(onClick = { onLoginChange("") }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = "Hapus teks",
+                            tint = SBColor.Grey_400,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Next
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = SBColor.Grey_700,
+                unfocusedTextColor = SBColor.Grey_700,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                disabledContainerColor = SBColor.Grey_100,
+                focusedBorderColor = SBColor.Primary_550,
+                unfocusedBorderColor = SBColor.Grey_200,
+                errorBorderColor = SBColor.Primary_550,
+                focusedLabelColor = SBColor.Primary_550,
+                unfocusedLabelColor = SBColor.Grey_500,
+                errorLabelColor = SBColor.Primary_550,
+                focusedLeadingIconColor = SBColor.Primary_550,
+                unfocusedLeadingIconColor = SBColor.Grey_400,
+                errorLeadingIconColor = SBColor.Primary_550,
+                cursorColor = SBColor.Primary_550
+            )
+        )
+
+        OutlinedTextField(
+            value = uiState.passwordInput,
+            onValueChange = onPasswordChange,
+            enabled = !uiState.isLoading,
+            isError = hasError,
+            label = { Text("Kata sandi") },
+            placeholder = {
+                Text(
+                    text = "Masukkan kata sandi",
+                    fontSize = 13.sp,
+                    color = SBColor.Grey_400
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = {
+                IconButton(
+                    onClick = { passwordVisible = !passwordVisible },
+                    enabled = !uiState.isLoading
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = if (passwordVisible) R.drawable.ic_eye_off else R.drawable.ic_eye
+                        ),
+                        contentDescription = if (passwordVisible) {
+                            "Sembunyikan kata sandi"
+                        } else {
+                            "Tampilkan kata sandi"
+                        },
+                        tint = SBColor.Grey_500,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            },
+            singleLine = true,
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    if (!uiState.isLoading) {
+                        focusManager.clearFocus()
+                        onSubmit()
+                    }
+                }
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = SBColor.Grey_700,
+                unfocusedTextColor = SBColor.Grey_700,
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White,
+                disabledContainerColor = SBColor.Grey_100,
+                focusedBorderColor = SBColor.Primary_550,
+                unfocusedBorderColor = SBColor.Grey_200,
+                errorBorderColor = SBColor.Primary_550,
+                focusedLabelColor = SBColor.Primary_550,
+                unfocusedLabelColor = SBColor.Grey_500,
+                errorLabelColor = SBColor.Primary_550,
+                focusedLeadingIconColor = SBColor.Primary_550,
+                unfocusedLeadingIconColor = SBColor.Grey_400,
+                errorLeadingIconColor = SBColor.Primary_550,
+                cursorColor = SBColor.Primary_550
+            )
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(
+                onClick = {
+                    focusManager.clearFocus()
+                    onForgotPasswordClick()
+                },
+                enabled = !uiState.isLoading,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "Lupa kata sandi?",
+                    color = SBColor.Primary_550,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = hasError) {
+            SBInlineAlert(
+                message = uiState.errorMessage.orEmpty(),
+                isError = true
+            )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Button(
+            onClick = {
+                focusManager.clearFocus()
+                onSubmit()
+            },
+            enabled = canSubmit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SBColor.Primary_550,
+                contentColor = Color.White,
+                disabledContainerColor = SBColor.Primary_200,
+                disabledContentColor = Color.White
+            )
+        ) {
+            if (uiState.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Text(
+                    text = "Masuk",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoginFooterNote(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = SBColor.Grey_100.copy(alpha = 0.65f)
+        ) {
+            Text(
+                text = "Akun operasional dibuat oleh Owner. Hubungi Owner jika Anda belum memiliki akun atau akun dinonaktifkan.",
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = SBColor.Grey_500,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+        }
+
+        Text(
+            text = "SudutBulat · v1.0",
+            fontSize = 11.sp,
+            color = SBColor.Grey_400
         )
     }
 }
@@ -466,189 +801,16 @@ private fun ForgotPasswordBottomSheet(
     }
 }
 
-@Composable
-fun LoginHeader(
-    modifier: Modifier = Modifier,
-    collapseFractionProvider: () -> Float = { 0f }
-) {
-    // Reading scrollState inside LoginHeader isolates scroll recompositions from LoginScreen & LoginFormSection
-    val collapseFraction = collapseFractionProvider()
-    val height = lerp(HeaderMaxHeight, HeaderMinHeight, collapseFraction)
-    val corner = lerp(36.dp, 4.dp, collapseFraction)
-    val logoSize = lerp(50.dp, 28.dp, collapseFraction)
-    val fontSize = lerp(40.sp, 22.sp, collapseFraction)
-    val spacing = lerp(8.dp, 6.dp, collapseFraction)
-
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(bottomStart = corner, bottomEnd = corner))
-            .background(SBColor.Primary_400),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Image(
-            painter = painterResource(R.drawable.lg_sudutbulat_icon),
-            contentDescription = "Logo",
-            modifier = Modifier.size(logoSize),
-            colorFilter = ColorFilter.tint(SBColor.Secondary_100)
-        )
-        Spacer(Modifier.width(spacing))
-        Text(
-            text = "SudutBulat",
-            fontSize = fontSize,
-            fontWeight = FontWeight.ExtraBold,
-            color = SBColor.Secondary_100
-        )
-    }
-}
-
-@Composable
-fun LoginTextBody(modifier: Modifier = Modifier) {
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text("Selamat datang kembali", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SBColor.Primary_550)
-        Text("Masuk ke akun Anda", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-        Text(stringResource(R.string.login_text_body), fontSize = 14.sp, fontWeight = FontWeight.Normal)
-    }
-}
-
-@Composable
-fun LoginFormSection(
-    uiState: AuthUiState,
-    onLoginChange: (String) -> Unit,
-    onPasswordChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier,
-    onForgotPasswordClick: () -> Unit = {},
-    onLoginPositioned: (LayoutCoordinates) -> Unit = {},
-    onPasswordPositioned: (LayoutCoordinates) -> Unit = {},
-    onLoginFocusChanged: (Boolean) -> Unit = {},
-    onPasswordFocusChanged: (Boolean) -> Unit = {}
-) {
-    val focusManager = LocalFocusManager.current
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = uiState.loginInput,
-                    onValueChange = onLoginChange,
-                    label = { Text("Email/Kode Login") },
-                    placeholder = { Text("Masukkan email / kode login Anda", fontSize = 13.sp) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_user), contentDescription = null) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Next
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onPlaced(onLoginPositioned)
-                        .onFocusChanged { onLoginFocusChanged(it.isFocused) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.Black,
-                        unfocusedTextColor = Color.Black,
-                        focusedBorderColor = SBColor.Primary_550,
-                        unfocusedBorderColor = SBColor.Grey_300,
-                        focusedLabelColor = SBColor.Primary_550,
-                        unfocusedLabelColor = SBColor.Grey_500,
-                        focusedLeadingIconColor = SBColor.Primary_550,
-                        unfocusedLeadingIconColor = SBColor.Grey_400,
-                        cursorColor = SBColor.Primary_550,
-                    )
-                )
-                OutlinedTextField(
-                    value = uiState.passwordInput,
-                    onValueChange = onPasswordChange,
-                    label = { Text("Password") },
-                    placeholder = { Text("Password", fontSize = 13.sp) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_lock), contentDescription = null) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (!uiState.isLoading) {
-                                focusManager.clearFocus()
-                                onSubmit()
-                            }
-                        }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onPlaced(onPasswordPositioned)
-                        .onFocusChanged { onPasswordFocusChanged(it.isFocused) },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.Black,
-                        unfocusedTextColor = Color.Black,
-                        focusedBorderColor = SBColor.Primary_550,
-                        unfocusedBorderColor = SBColor.Grey_300,
-                        focusedLabelColor = SBColor.Primary_550,
-                        unfocusedLabelColor = SBColor.Grey_500,
-                        focusedLeadingIconColor = SBColor.Primary_550,
-                        unfocusedLeadingIconColor = SBColor.Grey_400,
-                        cursorColor = SBColor.Primary_550,
-                    )
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(0.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onForgotPasswordClick, contentPadding = PaddingValues(vertical = 0.dp, horizontal = 4.dp)) {
-                    Text("Lupa kata sandi?", color = SBColor.Primary_550, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            uiState.errorMessage?.let { error ->
-                Text(
-                    text = error,
-                    modifier = Modifier.padding(start = 2.dp),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            Button(
-                onClick = onSubmit,
-                enabled = !uiState.isLoading,
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                if (uiState.isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Login", fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-    }
-}
-
 @Preview(showSystemUi = true, showBackground = true)
 @Composable
 private fun PrevLogin() {
     com.sudutcorp.sudutbulat.core.ui.theme.SudutBulatTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            LoginScreen()
-        }
+        LoginContent(
+            uiState = AuthUiState(),
+            onLoginChange = {},
+            onPasswordChange = {},
+            onSubmit = {},
+            onForgotPasswordClick = {}
+        )
     }
 }
