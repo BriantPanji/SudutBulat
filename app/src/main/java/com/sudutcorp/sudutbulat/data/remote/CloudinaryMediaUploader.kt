@@ -25,6 +25,7 @@ open class CloudinaryMediaUploader(
         const val DEFAULT_UPLOAD_PRESET = "sdb_dev"
         const val DEFAULT_PROFILE_PHOTO_FOLDER = "pp"
         const val DEFAULT_DISTRIBUTION_RECEIPT_FOLDER = "dr"
+        const val DEFAULT_CATALOG_PHOTO_FOLDER = "catalog"
 
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 25_000
@@ -52,6 +53,19 @@ open class CloudinaryMediaUploader(
         filePrefix = "dr",
         identifier = distributionId,
         defaultIdentifier = "dist",
+        jpegBytes = jpegBytes,
+        folder = folder
+    )
+
+    open suspend fun uploadCatalogPhoto(
+        itemId: String,
+        isProduct: Boolean,
+        jpegBytes: ByteArray,
+        folder: String = DEFAULT_CATALOG_PHOTO_FOLDER
+    ): Result<String> = uploadJpeg(
+        filePrefix = if (isProduct) "prod" else "mat",
+        identifier = itemId,
+        defaultIdentifier = if (isProduct) "product" else "material",
         jpegBytes = jpegBytes,
         folder = folder
     )

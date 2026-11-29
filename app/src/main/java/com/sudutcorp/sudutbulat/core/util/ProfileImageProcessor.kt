@@ -38,6 +38,7 @@ data class SquareCropRect(
 object ProfileImageProcessor {
 
     const val TARGET_AVATAR_PX = 512
+    const val TARGET_CATALOG_PX = 768
     const val TARGET_RECEIPT_PX = 1024
     const val MAX_CROP_PREVIEW_PX = 1536
     const val MAX_CROP_ZOOM = 5f
@@ -47,7 +48,7 @@ object ProfileImageProcessor {
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 15_000
 
-    private val bitmapCache = object : LruCache<String, ImageBitmap>(32) {}
+    private val bitmapCache = object : LruCache<String, ImageBitmap>(64) {}
 
     /**
      * Creates a temporary [Uri] inside `cacheDir/camera_captures/` exposed via [FileProvider]

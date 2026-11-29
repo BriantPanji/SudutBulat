@@ -404,7 +404,8 @@ fun buildCatalogItems(
             subtitleText = "Modal ${formatRupiah(mat.cost)} / $unitText",
             statusBadge = if (mat.isActive) resolvedCategory else "Nonaktif",
             isWarning = !mat.isActive,
-            isActive = mat.isActive
+            isActive = mat.isActive,
+            photoUrl = mat.photoUrl
         )
     }
     val prodItems = products.map { prod ->
@@ -423,7 +424,8 @@ fun buildCatalogItems(
             subtitleText = "${formatRupiah(prod.price)} / $unitText",
             statusBadge = if (prod.isActive) "Dijual" else "Tidak dijual",
             isWarning = !prod.isActive,
-            isActive = prod.isActive
+            isActive = prod.isActive,
+            photoUrl = prod.photoUrl
         )
     }
     return matItems + prodItems

@@ -153,7 +153,8 @@ object FirestoreMappers {
         cost = (getLong("cost") ?: 0L).coerceAtLeast(0L),
         unit = UnitType.fromString(getString("unit")) ?: UnitType.PCS,
         categoryId = getString("category_id").orEmpty(),
-        isActive = getBoolean("is_active") ?: true
+        isActive = getBoolean("is_active") ?: true,
+        photoUrl = getString("photo_url")?.takeIf { it.isNotBlank() }
     )
 
     fun Material.toFirestoreMap(): Map<String, Any?> = mapOf(
@@ -161,7 +162,8 @@ object FirestoreMappers {
         "cost" to cost,
         "unit" to unit.firestoreValue,
         "category_id" to categoryId,
-        "is_active" to isActive
+        "is_active" to isActive,
+        "photo_url" to photoUrl?.takeIf { it.isNotBlank() }
     )
 
     fun DocumentSnapshot.toProduct(): Product {
@@ -180,7 +182,8 @@ object FirestoreMappers {
             price = (getLong("price") ?: 0L).coerceAtLeast(0L),
             saleType = saleType,
             pcsPerPack = pcsPerPack,
-            isActive = getBoolean("is_active") ?: true
+            isActive = getBoolean("is_active") ?: true,
+            photoUrl = getString("photo_url")?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -189,7 +192,8 @@ object FirestoreMappers {
         "price" to price,
         "sale_type" to saleType.firestoreValue,
         "pcs_per_pack" to if (saleType == ProductSaleType.BUNGKUS) pcsPerPack else 1,
-        "is_active" to isActive
+        "is_active" to isActive,
+        "photo_url" to photoUrl?.takeIf { it.isNotBlank() }
     )
 
     fun DocumentSnapshot.toDailyReport(): DailyReport = DailyReport(

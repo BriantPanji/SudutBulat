@@ -140,7 +140,8 @@ class DefaultAppContainer(
                 CatalogViewModel(
                     materialRepository = materialRepository,
                     materialCategoryRepository = materialCategoryRepository,
-                    productRepository = productRepository
+                    productRepository = productRepository,
+                    mediaUploader = cloudinaryMediaUploader
                 )
             }
             initializer {

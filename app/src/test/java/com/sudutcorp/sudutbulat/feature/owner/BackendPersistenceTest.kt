@@ -17,6 +17,7 @@ import com.sudutcorp.sudutbulat.data.model.ProductSaleType
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.UnitType
 import com.sudutcorp.sudutbulat.data.model.User
+import com.sudutcorp.sudutbulat.data.remote.CloudinaryMediaUploader
 import com.sudutcorp.sudutbulat.data.remote.FirestoreMappers
 import com.sudutcorp.sudutbulat.data.remote.FirestoreMappers.toFirestoreItemMap
 import com.sudutcorp.sudutbulat.data.remote.FirestoreMappers.toFirestoreMap
@@ -51,6 +52,26 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+
+private class FakeCatalogMediaUploader(
+    var resultUrl: String = "https://res.cloudinary.com/demo/image/upload/catalog/item.jpg",
+    var shouldFail: Boolean = false
+) : CloudinaryMediaUploader() {
+    var uploadCalls: Int = 0
+    override suspend fun uploadCatalogPhoto(
+        itemId: String,
+        isProduct: Boolean,
+        jpegBytes: ByteArray,
+        folder: String
+    ): Result<String> {
+        uploadCalls += 1
+        return if (shouldFail) {
+            Result.failure(IllegalStateException("Network error"))
+        } else {
+            Result.success(resultUrl)
+        }
+    }
+}
 
 private class FakeAuthRepository(var shouldFailRegister: Boolean = false) : AuthRepository() {
     override suspend fun registerUserAccount(email: String, password: String): Result<String> = runCatching {
@@ -88,22 +109,41 @@ class BackendPersistenceTest {
         assertEquals("outlet_sudirman", userMap["outlet_id"])
         assertTrue(!userMap.containsKey("username"))
 
-        val materialMap = Material("mat_1", "Tahu", 500L, UnitType.PCS, categoryId = "cat_tahu", isActive = false).toFirestoreMap()
+        val materialMap = Material(
+            "mat_1",
+            "Tahu",
+            500L,
+            UnitType.PCS,
+            categoryId = "cat_tahu",
+            isActive = false,
+            photoUrl = "https://res.cloudinary.com/demo/image/upload/catalog/mat_1.jpg"
+        ).toFirestoreMap()
         assertEquals("pcs", materialMap["unit"])
         assertEquals("cat_tahu", materialMap["category_id"])
         assertEquals(false, materialMap["is_active"])
+        assertEquals("https://res.cloudinary.com/demo/image/upload/catalog/mat_1.jpg", materialMap["photo_url"])
 
         val categoryMap = MaterialCategory("cat_kemasan", "Kemasan", "kemasan").toFirestoreMap()
         assertEquals("Kemasan", categoryMap["name"])
         assertEquals("kemasan", categoryMap["name_lower"])
 
-        val satuanMap = Product("p1", "Tahu Ori", 1000L, ProductSaleType.SATUAN, 5, true).toFirestoreMap()
+        val satuanMap = Product("p1", "Tahu Ori", 1000L, ProductSaleType.SATUAN, 5, true, photoUrl = " ").toFirestoreMap()
         assertEquals("satuan", satuanMap["sale_type"])
         assertEquals(1, satuanMap["pcs_per_pack"])
+        assertNull(satuanMap["photo_url"])
 
-        val bungkusMap = Product("p2", "Tahu Ori Bungkus", 5000L, ProductSaleType.BUNGKUS, 5, true).toFirestoreMap()
+        val bungkusMap = Product(
+            "p2",
+            "Tahu Ori Bungkus",
+            5000L,
+            ProductSaleType.BUNGKUS,
+            5,
+            true,
+            photoUrl = "https://res.cloudinary.com/demo/image/upload/catalog/p2.jpg"
+        ).toFirestoreMap()
         assertEquals("bungkus", bungkusMap["sale_type"])
         assertEquals(5, bungkusMap["pcs_per_pack"])
+        assertEquals("https://res.cloudinary.com/demo/image/upload/catalog/p2.jpg", bungkusMap["photo_url"])
 
         assertEquals(ProductSaleType.SATUAN, ProductSaleType.fromString("SATUAN"))
         assertEquals(ProductSaleType.BUNGKUS, ProductSaleType.fromString("bungkus"))
@@ -474,5 +514,48 @@ class BackendPersistenceTest {
         vm.submitCatalogItem()
         assertEquals("cat_saus", materialDs.materials[savedBox!!.id]?.categoryId)
         assertEquals(4, categoryDs.categories.size)
+    }
+
+    @Test
+    fun submitCatalogItemUploadsPhotoHandlesFailureAndAllowsRemoval() = runBlocking {
+        val materialDs = FakeMaterialRemoteDataSource()
+        val productDs = FakeProductRemoteDataSource()
+        val uploader = FakeCatalogMediaUploader(
+            resultUrl = "https://res.cloudinary.com/demo/image/upload/catalog/tahu_keju.jpg"
+        )
+        val vm = CatalogViewModel(
+            materialRepository = MaterialRepository(materialDs),
+            materialCategoryRepository = MaterialCategoryRepository(FakeMaterialCategoryRemoteDataSource()),
+            productRepository = ProductRepository(productDs),
+            mediaUploader = uploader
+        )
+
+        // 1. Upload failure blocks persistence and surfaces error
+        uploader.shouldFail = true
+        vm.onEvent(CatalogUiEvent.ResetForm(defaultIsProduct = true))
+        vm.onEvent(CatalogUiEvent.NameChanged("Tahu Keju"))
+        vm.onEvent(CatalogUiEvent.PriceChanged("6000"))
+        vm.onEvent(CatalogUiEvent.PhotoSelected(byteArrayOf(1, 2, 3)))
+        vm.submitCatalogItem()
+        assertTrue(productDs.products.isEmpty())
+        assertNotNull(vm.state.value.addCatalogForm.errorMessage)
+        assertEquals(1, uploader.uploadCalls)
+
+        // 2. Upload success persists photoUrl on Product and exposes it on CatalogItemUi
+        uploader.shouldFail = false
+        vm.submitCatalogItem()
+        val savedProduct = productDs.products.values.firstOrNull { it.name == "Tahu Keju" }
+        assertNotNull(savedProduct)
+        assertEquals("https://res.cloudinary.com/demo/image/upload/catalog/tahu_keju.jpg", savedProduct?.photoUrl)
+        assertEquals(2, uploader.uploadCalls)
+
+        // 3. Edit and remove photo clears photoUrl without calling uploader
+        val uiItem = vm.state.value.catalogItems.first { it.id == savedProduct!!.id }
+        assertEquals(savedProduct!!.photoUrl, uiItem.photoUrl)
+        vm.onEvent(CatalogUiEvent.StartEditItem(uiItem))
+        vm.onEvent(CatalogUiEvent.PhotoRemoved)
+        vm.submitCatalogItem()
+        assertNull(productDs.products[savedProduct.id]?.photoUrl)
+        assertEquals(2, uploader.uploadCalls)
     }
 }

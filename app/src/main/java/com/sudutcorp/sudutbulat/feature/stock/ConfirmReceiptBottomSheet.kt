@@ -563,7 +563,7 @@ internal fun ConfirmReceiptBottomSheet(
                         return@SBBottomCtaBar
                     }
                     if (requiresPhoto && (selectedPhotoBytes == null || selectedPhotoBytes!!.isEmpty())) {
-                        photoError = "Wajib unggah foto bukti barang yang diterima (rasio 1:1)."
+                        photoError = "Wajib unggah foto bukti barang yang diterima."
                         return@SBBottomCtaBar
                     }
                     val parsed = dist.items.associate { item ->
@@ -593,30 +593,12 @@ private fun ReceiptPhotoUploadSection(
             .padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Foto bukti barang diterima (wajib)",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = SBColor.Grey_700
-            )
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = SBColor.Secondary_100
-            ) {
-                Text(
-                    text = "Rasio 1:1",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SBColor.Secondary_500,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
-        }
+        Text(
+            text = "Foto bukti barang diterima (wajib)",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = SBColor.Grey_700
+        )
 
         OutlinedCard(
             modifier = Modifier.fillMaxWidth(),
@@ -690,7 +672,7 @@ private fun ReceiptPhotoUploadSection(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Pilih dari galeri atau tangkap langsung dengan kamera. Foto otomatis dipotong ke rasio 1:1.",
+                            text = "Pilih dari galeri atau tangkap langsung dengan kamera.",
                             fontSize = 12.sp,
                             color = SBColor.Grey_500,
                             textAlign = TextAlign.Center

@@ -15,6 +15,7 @@ const data = [
     sale_type: "satuan",
     pcs_per_pack: 1,
     is_active: true,
+    photo_url: null,
   },
   {
     id: "prod_tahu_ori_bungkus",
@@ -23,6 +24,7 @@ const data = [
     sale_type: "bungkus",
     pcs_per_pack: 5,
     is_active: true,
+    photo_url: null,
   },
   {
     id: "prod_tahu_pedas_satuan",
@@ -31,6 +33,7 @@ const data = [
     sale_type: "satuan",
     pcs_per_pack: 1,
     is_active: true,
+    photo_url: null,
   },
   {
     id: "prod_tahu_pedas_bungkus",
@@ -39,6 +42,7 @@ const data = [
     sale_type: "bungkus",
     pcs_per_pack: 5,
     is_active: true,
+    photo_url: null,
   },
   {
     id: "prod_tahu_keju_satuan",
@@ -47,6 +51,7 @@ const data = [
     sale_type: "satuan",
     pcs_per_pack: 1,
     is_active: true,
+    photo_url: null,
   },
   {
     id: "prod_tahu_keju_bungkus",
@@ -55,6 +60,7 @@ const data = [
     sale_type: "bungkus",
     pcs_per_pack: 5,
     is_active: true,
+    photo_url: null,
   },
   {
     id: "prod_addon_chilly_oil",
@@ -63,6 +69,7 @@ const data = [
     sale_type: "satuan",
     pcs_per_pack: 1,
     is_active: true,
+    photo_url: null,
   },
 ];
 

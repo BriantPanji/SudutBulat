@@ -116,13 +116,13 @@ fun ProfilePhotoCropDialog(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Sesuaikan foto profil",
+                        text = "Sesuaikan foto",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Text(
-                        text = "Geser atau cubit untuk mengatur posisi 1:1",
+                        text = "Geser atau cubit untuk mengatur posisi foto",
                         fontSize = 12.sp,
                         color = Color(0xFFB6BCC8)
                     )

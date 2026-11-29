@@ -16,6 +16,7 @@ const data = [
     unit: "pcs",
     category_id: "cat_tahu",
     is_active: true,
+    photo_url: null,
   },
   {
     id: "mat_tahu_pedas",
@@ -24,6 +25,7 @@ const data = [
     unit: "pcs",
     category_id: "cat_tahu",
     is_active: true,
+    photo_url: null,
   },
   {
     id: "mat_tahu_keju",
@@ -32,6 +34,7 @@ const data = [
     unit: "pcs",
     category_id: "cat_tahu",
     is_active: true,
+    photo_url: null,
   },
   {
     id: "mat_saus_sambal",
@@ -40,6 +43,7 @@ const data = [
     unit: "pcs",
     category_id: "cat_saus",
     is_active: true,
+    photo_url: null,
   },
   {
     id: "mat_chilly_oil",
@@ -48,6 +52,7 @@ const data = [
     unit: "unit",
     category_id: "cat_saus",
     is_active: true,
+    photo_url: null,
   },
   {
     id: "mat_bumbu_balado",
@@ -56,6 +61,7 @@ const data = [
     unit: "gr",
     category_id: "cat_bumbu",
     is_active: true,
+    photo_url: null,
   },
   {
     id: "mat_bumbu_bbq",
@@ -64,6 +70,7 @@ const data = [
     unit: "gr",
     category_id: "cat_bumbu",
     is_active: true,
+    photo_url: null,
   },
 ];
 

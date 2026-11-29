@@ -45,6 +45,7 @@ Table materials {
   unit Unit
   category_id string [not null, ref: > material_categories.id]
   is_active boolean [not null, default: true]
+  photo_url string // Cloudinary secure_url (folder catalog)
 }
 
 Table daily_reports {
@@ -92,6 +93,7 @@ Table products {
   sale_type ProductSaleType [not null, default: 'satuan']
   pcs_per_pack int [not null, default: 1]
   is_active boolean [not null, default: true]
+  photo_url string // Cloudinary secure_url (folder catalog)
 }
 
 Table material_distributions {

@@ -283,7 +283,8 @@ data class CatalogItemUi(
     val subtitleText: String,
     val statusBadge: String,
     val isWarning: Boolean,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val photoUrl: String? = null
 )
 
 data class OwnerNotificationUi(
@@ -333,6 +334,9 @@ data class AddCatalogItemFormState(
     val saleType: ProductSaleType = ProductSaleType.SATUAN,
     val pcsPerPackInput: String = "",
     val isActive: Boolean = true,
+    val existingPhotoUrl: String? = null,
+    val pendingPhotoBytes: ByteArray? = null,
+    val removeExistingPhoto: Boolean = false,
     val isSaving: Boolean = false,
     val errorMessage: String? = null
 )

@@ -100,7 +100,7 @@ internal class OutletActionsHandler(
         )
         val requiresPhoto = status != DistributionStatus.NOT_RECEIVED
         if (requiresPhoto && (receiptPhotoBytes == null || receiptPhotoBytes.isEmpty())) {
-            effects.send(OutletUiEffect.ShowSnackbar("Wajib unggah foto bukti barang yang diterima (rasio 1:1)."))
+            effects.send(OutletUiEffect.ShowSnackbar("Wajib unggah foto bukti barang yang diterima."))
             return
         }
 

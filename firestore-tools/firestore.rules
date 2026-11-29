@@ -37,12 +37,19 @@ service cloud.firestore {
       allow read, write: if isSignedIn();
     }
 
+    function hasValidPhotoUrl() {
+      let data = request.resource.data;
+      return !('photo_url' in data) || data.photo_url == null || data.photo_url is string;
+    }
+
     match /materials/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, delete: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidPhotoUrl();
     }
 
     match /products/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, delete: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidPhotoUrl();
     }
 
     function isValidDistribution() {

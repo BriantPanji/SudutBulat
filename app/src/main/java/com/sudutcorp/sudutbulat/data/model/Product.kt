@@ -26,7 +26,11 @@ data class Product(
 
     @get:PropertyName("is_active")
     @set:PropertyName("is_active")
-    var isActive: Boolean = true
+    var isActive: Boolean = true,
+
+    @get:PropertyName("photo_url")
+    @set:PropertyName("photo_url")
+    var photoUrl: String? = null
 ) {
     init {
         require(price >= 0L) { "Product price must not be negative: $price" }

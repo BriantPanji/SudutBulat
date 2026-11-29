@@ -3,11 +3,13 @@ package com.sudutcorp.sudutbulat.feature.stock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.data.model.Material
 import com.sudutcorp.sudutbulat.data.model.MaterialCategory
 import com.sudutcorp.sudutbulat.data.model.Product
 import com.sudutcorp.sudutbulat.data.model.ProductSaleType
 import com.sudutcorp.sudutbulat.data.model.UnitType
+import com.sudutcorp.sudutbulat.data.remote.CloudinaryMediaUploader
 import com.sudutcorp.sudutbulat.data.repository.MaterialCategoryRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
@@ -69,6 +71,9 @@ sealed interface CatalogUiEvent {
     data class UnitChanged(val unit: UnitType) : CatalogUiEvent
     data class SaleTypeChanged(val saleType: ProductSaleType) : CatalogUiEvent
     data class PcsPerPackChanged(val pcsInput: String) : CatalogUiEvent
+    data class PhotoSelected(val jpegBytes: ByteArray) : CatalogUiEvent
+    data object PhotoRemoved : CatalogUiEvent
+    data class PhotoError(val message: String) : CatalogUiEvent
     data class ResetForm(val defaultIsProduct: Boolean = false) : CatalogUiEvent
     data class StartEditItem(val item: CatalogItemUi) : CatalogUiEvent
     data class ToggleItemActive(val item: CatalogItemUi) : CatalogUiEvent
@@ -83,7 +88,8 @@ sealed interface CatalogUiEffect {
 class CatalogViewModel(
     private val materialRepository: MaterialRepository,
     private val materialCategoryRepository: MaterialCategoryRepository,
-    private val productRepository: ProductRepository
+    private val productRepository: ProductRepository,
+    private val mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CatalogUiState())
@@ -187,6 +193,27 @@ class CatalogViewModel(
                     )
                 )
             }
+            is CatalogUiEvent.PhotoSelected -> _state.update {
+                it.copy(
+                    addCatalogForm = it.addCatalogForm.copy(
+                        pendingPhotoBytes = event.jpegBytes,
+                        removeExistingPhoto = false,
+                        errorMessage = null
+                    )
+                )
+            }
+            CatalogUiEvent.PhotoRemoved -> _state.update {
+                it.copy(
+                    addCatalogForm = it.addCatalogForm.copy(
+                        pendingPhotoBytes = null,
+                        removeExistingPhoto = true,
+                        errorMessage = null
+                    )
+                )
+            }
+            is CatalogUiEvent.PhotoError -> _state.update {
+                it.copy(addCatalogForm = it.addCatalogForm.copy(errorMessage = event.message))
+            }
             is CatalogUiEvent.ResetForm -> _state.update {
                 it.copy(addCatalogForm = AddCatalogItemFormState(isProduct = event.defaultIsProduct))
             }
@@ -205,7 +232,8 @@ class CatalogViewModel(
                         } else {
                             ""
                         },
-                        isActive = event.item.isActive
+                        isActive = event.item.isActive,
+                        existingPhotoUrl = event.item.photoUrl
                     )
                 )
             }
@@ -246,15 +274,38 @@ class CatalogViewModel(
         val slug = cleanName.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
             .ifBlank { "${System.currentTimeMillis()}" }
         val isEdit = !form.editingItemId.isNullOrBlank()
+        val resolvedItemId = form.editingItemId ?: if (form.isProduct) "prod_$slug" else "mat_$slug"
+
+        val finalPhotoUrl: String? = when {
+            form.pendingPhotoBytes != null -> {
+                val uploadResult = mediaUploader.uploadCatalogPhoto(
+                    itemId = resolvedItemId,
+                    isProduct = form.isProduct,
+                    jpegBytes = form.pendingPhotoBytes
+                )
+                if (uploadResult.isFailure) {
+                    val msg = "Gagal mengunggah foto: ${uploadResult.exceptionOrNull()?.readableMessage()}"
+                    _state.update { it.copy(addCatalogForm = form.copy(isSaving = false, errorMessage = msg)) }
+                    _effects.send(CatalogUiEffect.ShowSnackbar(msg))
+                    return
+                }
+                val uploadedUrl = uploadResult.getOrThrow()
+                ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, form.pendingPhotoBytes)
+                uploadedUrl
+            }
+            form.removeExistingPhoto -> null
+            else -> form.existingPhotoUrl
+        }
 
         if (form.isProduct) {
             val product = Product(
-                id = form.editingItemId ?: "prod_$slug",
+                id = resolvedItemId,
                 name = cleanName,
                 price = priceOrCost,
                 saleType = form.saleType,
                 pcsPerPack = resolvedPcsPerPack,
-                isActive = form.isActive
+                isActive = form.isActive,
+                photoUrl = finalPhotoUrl
             )
             val result: Result<Any> = if (isEdit) {
                 productRepository.updateProduct(product)
@@ -282,12 +333,13 @@ class CatalogViewModel(
             val resolvedCategory = categoryResult.getOrThrow()
 
             val material = Material(
-                id = form.editingItemId ?: "mat_$slug",
+                id = resolvedItemId,
                 name = cleanName,
                 cost = priceOrCost,
                 unit = form.unit,
                 categoryId = resolvedCategory.id,
-                isActive = form.isActive
+                isActive = form.isActive,
+                photoUrl = finalPhotoUrl
             )
             val result: Result<Any> = if (isEdit) {
                 materialRepository.updateMaterial(material)
