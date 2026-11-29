@@ -55,11 +55,21 @@ import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.navigation.popBackStackSafe
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
+import com.sudutcorp.sudutbulat.feature.profile.rememberProfilePhotoLauncher
 import com.sudutcorp.sudutbulat.core.components.OutletLocationPickerDialog
 import com.sudutcorp.sudutbulat.core.components.SBBottomCtaBar
 import com.sudutcorp.sudutbulat.core.components.SBInlineAlert
@@ -97,6 +107,26 @@ fun AddOutletScreen(
 
     val form = uiState.addOutletForm
     val isEditing = form.editingOutletId != null
+    val photoLauncher = rememberProfilePhotoLauncher(
+        onPhotoReady = { bytes -> onEvent(OwnerUiEvent.AddOutletPhotoSelected(bytes)) },
+        onError = { msg -> onEvent(OwnerUiEvent.AddOutletPhotoError(msg)) },
+        targetSizePx = ProfileImageProcessor.TARGET_CATALOG_PX,
+        enableCrop = true
+    )
+    val activeExistingPhotoUrl = if (form.removeExistingPhoto) null else form.existingPhotoUrl?.trim()?.takeIf { it.isNotBlank() }
+    val hasOutletPhoto = form.pendingPhotoBytes != null || activeExistingPhotoUrl != null
+    val previewPhotoBitmap by produceState<ImageBitmap?>(
+        initialValue = if (form.pendingPhotoBytes == null) ProfileImageProcessor.getCachedBitmap(activeExistingPhotoUrl) else null,
+        key1 = form.pendingPhotoBytes,
+        key2 = activeExistingPhotoUrl
+    ) {
+        value = when {
+            form.pendingPhotoBytes != null -> ProfileImageProcessor.decodeJpegBytes(form.pendingPhotoBytes)
+            activeExistingPhotoUrl != null -> ProfileImageProcessor.getCachedBitmap(activeExistingPhotoUrl)
+                ?: ProfileImageProcessor.decodePhotoUrl(activeExistingPhotoUrl)
+            else -> null
+        }
+    }
     val availableStaff = remember(uiState.users) {
         uiState.users.filter {
             it.isActive && it.role == Role.OUTLET
@@ -146,6 +176,192 @@ fun AddOutletScreen(
             )
 
             Spacer(modifier = Modifier.height(4.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Foto profil outlet (opsional)",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SBColor.Grey_700
+                )
+                OutlinedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, SBColor.Grey_100)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(SBColor.Primary_100),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                when {
+                                    previewPhotoBitmap != null -> {
+                                        Image(
+                                            bitmap = previewPhotoBitmap!!,
+                                            contentDescription = "Preview foto outlet",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    hasOutletPhoto -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.dp,
+                                            color = SBColor.Primary_550
+                                        )
+                                    }
+                                    else -> {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_store),
+                                            contentDescription = null,
+                                            tint = SBColor.Tertiary_400,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = if (hasOutletPhoto) "Foto siap digunakan" else "Belum ada foto",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SBColor.Grey_700
+                                )
+                                Text(
+                                    text = if (hasOutletPhoto) {
+                                        "Foto akan tampil pada kartu dan detail outlet."
+                                    } else {
+                                        "Tambahkan foto outlet agar mudah dikenali, atau biarkan ikon default."
+                                    },
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    color = SBColor.Grey_500
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    photoLauncher.launchGalleryPicker()
+                                },
+                                enabled = !form.isSaving,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SBColor.Grey_200),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_gallery),
+                                        contentDescription = null,
+                                        tint = SBColor.Grey_700,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Galeri",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SBColor.Grey_700,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    photoLauncher.launchCameraCapture()
+                                },
+                                enabled = !form.isSaving,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, SBColor.Primary_200),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = SBColor.Primary_100.copy(alpha = 0.35f)
+                                ),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_camera),
+                                        contentDescription = null,
+                                        tint = SBColor.Primary_550,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Kamera",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SBColor.Primary_550,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+
+                            if (hasOutletPhoto) {
+                                OutlinedButton(
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        onEvent(OwnerUiEvent.AddOutletPhotoRemoved)
+                                    },
+                                    enabled = !form.isSaving,
+                                    modifier = Modifier
+                                        .width(42.dp)
+                                        .height(38.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, SBColor.Primary_200),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_trash),
+                                        contentDescription = "Hapus foto outlet",
+                                        tint = SBColor.Primary_550,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             SBLabeledTextField(
                 label = "Nama outlet",

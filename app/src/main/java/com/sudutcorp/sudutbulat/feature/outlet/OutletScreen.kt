@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
+import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.components.SBEmptyStateCard
 import com.sudutcorp.sudutbulat.core.components.SBFilterChipRow
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
 import com.sudutcorp.sudutbulat.core.components.SBSearchBar
@@ -102,6 +107,144 @@ fun OutletScreen(
         OutletTabMode.PERFORMANCE -> "Outlet"
         OutletTabMode.OUTLET_LIST -> "Daftar outlet"
         OutletTabMode.STAFF_LIST -> "Daftar staf"
+    }
+
+    if (activeTab == OutletTabMode.OUTLET_LIST) {
+        val filterOptions = listOf(
+            "Semua" to "Semua ${uiState.outletItems.size}",
+            "Buka" to "Buka ${uiState.openOutletsCount}",
+            "Tutup" to "Tutup ${uiState.closedOutletsCount}"
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .then(
+                    if (isStandaloneListScreen) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier
+                )
+                .pointerInput(Unit) { detectTapGestures(onTap = { focusManager.clearFocus() }) },
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(
+                key = "outlet_grid_header",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "header"
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    SBPageHeader(
+                        eyebrow = "Owner",
+                        title = headerTitle,
+                        unreadNotificationCount = unreadNotificationCount,
+                        onNotificationClick = onNotificationClick,
+                        onBackClick = if (isStandaloneListScreen) onBackClick else null
+                    )
+
+                    if (!isStandaloneListScreen) {
+                        SBSegmentedTabs(
+                            options = OutletTabMode.entries,
+                            selected = activeTab,
+                            labelOf = { it.label },
+                            onSelected = { onEvent(OwnerUiEvent.OutletTabSelected(it)) }
+                        )
+                    }
+
+                    SBSearchBar(
+                        query = uiState.outletSearchQuery,
+                        onQueryChange = { onEvent(OwnerUiEvent.OutletSearchChanged(it)) },
+                        placeholder = "Cari outlet atau nama staf..."
+                    )
+                }
+            }
+
+            item(
+                key = "outlet_grid_filters",
+                span = { GridItemSpan(maxLineSpan) },
+                contentType = "filters"
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SBFilterChipRow(
+                        options = filterOptions,
+                        selectedKey = uiState.outletFilter,
+                        onSelected = { onEvent(OwnerUiEvent.OutletFilterSelected(it)) }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${filteredOutlets.size} outlet terdaftar",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = SBColor.Grey_700
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            SBSortDropdownButton(
+                                fields = OutletSortField.entries,
+                                selectedField = uiState.outletSortField,
+                                isDescending = uiState.outletSortDirection == SortDirection.DESC,
+                                labelOf = { it.label },
+                                isAlphaField = { it == OutletSortField.NAME },
+                                defaultDescendingFor = { it != OutletSortField.NAME },
+                                onSelectSort = { field, isDesc ->
+                                    val dir = if (isDesc) SortDirection.DESC else SortDirection.ASC
+                                    onEvent(OwnerUiEvent.OutletSortChanged(field, dir))
+                                }
+                            )
+
+                            TextButton(
+                                onClick = onAddOutletClick,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = "+ Tambah",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SBColor.Primary_550
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (filteredOutlets.isEmpty()) {
+                item(
+                    key = "outlet_grid_empty",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "empty_state"
+                ) {
+                    SBEmptyStateCard(
+                        iconRes = R.drawable.ic_store,
+                        title = "Outlet belum ditemukan",
+                        subtitle = "Belum ada outlet yang cocok dengan pencarian atau filter.",
+                        actionLabel = "Tambah outlet",
+                        onActionClick = onAddOutletClick
+                    )
+                }
+            } else {
+                items(
+                    items = filteredOutlets,
+                    key = { it.id },
+                    contentType = { "outlet_card" }
+                ) { outlet ->
+                    val onCardClick = remember(outlet.id) { { onOutletClick(outlet.id) } }
+                    OutletGridCard(
+                        outlet = outlet,
+                        onClick = onCardClick
+                    )
+                }
+            }
+        }
+        return
     }
 
     Column(
@@ -192,17 +335,16 @@ fun OutletScreen(
                 }
             }
         } else {
-            val isManagement = activeTab == OutletTabMode.OUTLET_LIST
             val filterOptions = listOf(
-                "Semua" to if (isManagement) "Semua ${uiState.outletItems.size}" else "Semua",
-                "Buka" to if (isManagement) "Buka ${uiState.openOutletsCount}" else "Buka",
-                "Tutup" to if (isManagement) "Tutup ${uiState.closedOutletsCount}" else "Tutup"
+                "Semua" to "Semua",
+                "Buka" to "Buka",
+                "Tutup" to "Tutup"
             )
 
             SBSearchBar(
                 query = uiState.outletSearchQuery,
                 onQueryChange = { onEvent(OwnerUiEvent.OutletSearchChanged(it)) },
-                placeholder = if (isManagement) "Cari outlet atau nama staf..." else "Cari outlet..."
+                placeholder = "Cari outlet..."
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -218,81 +360,39 @@ fun OutletScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isManagement) "${filteredOutlets.size} outlet terdaftar" else "${filteredOutlets.size} outlet aktif",
+                        text = "${filteredOutlets.size} outlet aktif",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = SBColor.Grey_700
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        SBSortDropdownButton(
-                            fields = OutletSortField.entries,
-                            selectedField = uiState.outletSortField,
-                            isDescending = uiState.outletSortDirection == SortDirection.DESC,
-                            labelOf = { it.label },
-                            isAlphaField = { it == OutletSortField.NAME },
-                            defaultDescendingFor = { it != OutletSortField.NAME },
-                            onSelectSort = { field, isDesc ->
-                                val dir = if (isDesc) SortDirection.DESC else SortDirection.ASC
-                                onEvent(OwnerUiEvent.OutletSortChanged(field, dir))
-                            }
-                        )
-
-                        if (isManagement) {
-                            TextButton(
-                                onClick = onAddOutletClick,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                            ) {
-                                Text(
-                                    text = "+ Tambah",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SBColor.Primary_550
-                                )
-                            }
+                    SBSortDropdownButton(
+                        fields = OutletSortField.entries,
+                        selectedField = uiState.outletSortField,
+                        isDescending = uiState.outletSortDirection == SortDirection.DESC,
+                        labelOf = { it.label },
+                        isAlphaField = { it == OutletSortField.NAME },
+                        defaultDescendingFor = { it != OutletSortField.NAME },
+                        onSelectSort = { field, isDesc ->
+                            val dir = if (isDesc) SortDirection.DESC else SortDirection.ASC
+                            onEvent(OwnerUiEvent.OutletSortChanged(field, dir))
                         }
-                    }
+                    )
                 }
             }
 
-            if (isManagement) {
-                OutlinedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, SBColor.Grey_100)
-                ) {
-                    Column {
-                        filteredOutlets.forEachIndexed { index, outlet ->
-                            OutletManageRow(
-                                name = outlet.displayName,
-                                address = outlet.address,
-                                staffText = "${outlet.activeStaffCount} staf aktif",
-                                isOpen = outlet.isOpen,
-                                onClick = { onOutletClick(outlet.id) }
-                            )
-                            if (index < filteredOutlets.lastIndex) {
-                                HorizontalDivider(thickness = 1.dp, color = SBColor.Grey_100)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    filteredOutlets.forEach { outlet ->
-                        OutletSummaryCard(
-                            name = outlet.displayName,
-                            address = outlet.address,
-                            revenue = formatRupiah(outlet.revenue),
-                            sold = "${outlet.piecesSold} pcs",
-                            progress = outlet.targetProgress,
-                            targetText = outlet.targetPercentText,
-                            isOpen = outlet.isOpen,
-                            onClick = { onOutletClick(outlet.id) }
-                        )
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                filteredOutlets.forEach { outlet ->
+                    OutletSummaryCard(
+                        name = outlet.displayName,
+                        address = outlet.address,
+                        revenue = formatRupiah(outlet.revenue),
+                        sold = "${outlet.piecesSold} pcs",
+                        progress = outlet.targetProgress,
+                        targetText = outlet.targetPercentText,
+                        isOpen = outlet.isOpen,
+                        photoUrl = outlet.photoUrl,
+                        onClick = { onOutletClick(outlet.id) }
+                    )
                 }
             }
         }

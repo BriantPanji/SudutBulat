@@ -18,6 +18,7 @@ function buildOutlets(admin) {
       open_time: "09.00",
       close_time: "21.00",
       daily_target: 2900000,
+      photo_url: null,
       routine_preset: [
         { material_id: "mat_tahu_original", quantity: 550 },
         { material_id: "mat_tahu_pedas", quantity: 320 },
@@ -39,6 +40,7 @@ function buildOutlets(admin) {
       open_time: "08.00",
       close_time: "21.00",
       daily_target: 2500000,
+      photo_url: null,
       routine_preset: [
         { material_id: "mat_tahu_original", quantity: 420 },
         { material_id: "mat_tahu_pedas", quantity: 260 },
@@ -62,6 +64,7 @@ function buildOutlets(admin) {
       open_time: "10.00",
       close_time: "22.00",
       daily_target: 2600000,
+      photo_url: null,
       routine_preset: [
         { material_id: "mat_tahu_original", quantity: 480 },
         { material_id: "mat_tahu_pedas", quantity: 320 },
@@ -85,6 +88,7 @@ function buildOutlets(admin) {
       open_time: "10.00",
       close_time: "22.00",
       daily_target: 2200000,
+      photo_url: null,
       routine_preset: [
         { material_id: "mat_tahu_original", quantity: 380 },
         { material_id: "mat_tahu_pedas", quantity: 220 },

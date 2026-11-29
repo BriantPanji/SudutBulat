@@ -168,6 +168,12 @@ class OutletViewModel(
     fun onEvent(event: OutletUiEvent) {
         when (event) {
             OutletUiEvent.ToggleAssignedOutletOpen -> viewModelScope.launch { actions.toggleAssignedOutletOpen() }
+            is OutletUiEvent.UpdateAssignedOutletPhoto -> viewModelScope.launch {
+                actions.updateAssignedOutletPhoto(event.jpegBytes)
+            }
+            OutletUiEvent.RemoveAssignedOutletPhoto -> viewModelScope.launch {
+                actions.removeAssignedOutletPhoto()
+            }
             is OutletUiEvent.ConfirmDistribution -> viewModelScope.launch {
                 actions.confirmDistribution(
                     event.distributionId,

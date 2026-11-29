@@ -2,6 +2,7 @@ package com.sudutcorp.sudutbulat.feature.owner
 
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.GeoPoint
+import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.formatRawTimeToDisplay
 import com.sudutcorp.sudutbulat.core.util.isValidRawTime
 import com.sudutcorp.sudutbulat.core.util.orDefaultMedan
@@ -13,6 +14,7 @@ import com.sudutcorp.sudutbulat.data.model.ReportReviewStatus
 import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.model.RoutinePresetItem
 import com.sudutcorp.sudutbulat.data.model.User
+import com.sudutcorp.sudutbulat.data.remote.CloudinaryMediaUploader
 import com.sudutcorp.sudutbulat.data.repository.DailyReportRepository
 import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
@@ -36,7 +38,8 @@ class OwnerActionsHandler(
     private val state: MutableStateFlow<OwnerUiState>,
     private val effects: Channel<OwnerUiEffect>,
     private val dailyReportRepository: DailyReportRepository? = null,
-    private val notificationRepository: NotificationRepository? = null
+    private val notificationRepository: NotificationRepository? = null,
+    private val mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader()
 ) {
     private fun outletDisplayName(outletId: String?): String {
         if (outletId.isNullOrBlank()) return "Belum ditugaskan"
@@ -115,6 +118,60 @@ class OwnerActionsHandler(
             }
             .onFailure { e ->
                 effects.send(OwnerUiEffect.ShowSnackbar("Gagal menyimpan preset rutin: ${e.readableMessage()}"))
+            }
+    }
+
+    suspend fun updateOutletPhoto(outletId: String, jpegBytes: ByteArray) {
+        if (outletId.isBlank() || jpegBytes.isEmpty()) return
+        state.update { it.copy(isUpdatingOutletPhoto = true) }
+
+        val uploadResult = mediaUploader.uploadOutletPhoto(outletId = outletId, jpegBytes = jpegBytes)
+        if (uploadResult.isFailure) {
+            state.update { it.copy(isUpdatingOutletPhoto = false) }
+            effects.send(
+                OwnerUiEffect.ShowSnackbar(
+                    "Gagal mengunggah foto outlet: ${uploadResult.exceptionOrNull()?.readableMessage()}"
+                )
+            )
+            return
+        }
+
+        val uploadedUrl = uploadResult.getOrThrow()
+        ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, jpegBytes)
+
+        outletRepository.updateOutletPhoto(outletId, uploadedUrl)
+            .onSuccess {
+                state.update { current ->
+                    val updated = current.outlets.map {
+                        if (it.id == outletId) it.copy(photoUrl = uploadedUrl) else it
+                    }
+                    computeOwnerDerivedState(current.copy(outlets = updated, isUpdatingOutletPhoto = false))
+                }
+                effects.send(OwnerUiEffect.ShowSnackbar("Foto profil ${outletDisplayName(outletId)} berhasil diperbarui."))
+            }
+            .onFailure { e ->
+                state.update { it.copy(isUpdatingOutletPhoto = false) }
+                effects.send(OwnerUiEffect.ShowSnackbar("Gagal menyimpan foto outlet: ${e.readableMessage()}"))
+            }
+    }
+
+    suspend fun removeOutletPhoto(outletId: String) {
+        if (outletId.isBlank()) return
+        state.update { it.copy(isUpdatingOutletPhoto = true) }
+
+        outletRepository.updateOutletPhoto(outletId, null)
+            .onSuccess {
+                state.update { current ->
+                    val updated = current.outlets.map {
+                        if (it.id == outletId) it.copy(photoUrl = null) else it
+                    }
+                    computeOwnerDerivedState(current.copy(outlets = updated, isUpdatingOutletPhoto = false))
+                }
+                effects.send(OwnerUiEffect.ShowSnackbar("Foto profil ${outletDisplayName(outletId)} dihapus."))
+            }
+            .onFailure { e ->
+                state.update { it.copy(isUpdatingOutletPhoto = false) }
+                effects.send(OwnerUiEffect.ShowSnackbar("Gagal menghapus foto outlet: ${e.readableMessage()}"))
             }
     }
 
@@ -268,6 +325,30 @@ class OwnerActionsHandler(
         val normalizedName = cleanName.removePrefix("Outlet ").trim().ifBlank { cleanName }
         val resolvedCoord = GeoPoint(form.latitude, form.longitude).orDefaultMedan()
         val editingId = form.editingOutletId
+        val slug = cleanName.removePrefix("Outlet ").removePrefix("outlet ")
+            .lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
+            .ifBlank { "baru_${System.currentTimeMillis()}" }
+        val targetOutletId = editingId ?: "outlet_$slug"
+
+        val finalPhotoUrl: String? = when {
+            form.pendingPhotoBytes != null -> {
+                val uploadResult = mediaUploader.uploadOutletPhoto(
+                    outletId = targetOutletId,
+                    jpegBytes = form.pendingPhotoBytes
+                )
+                if (uploadResult.isFailure) {
+                    val msg = "Gagal mengunggah foto outlet: ${uploadResult.exceptionOrNull()?.readableMessage()}"
+                    state.update { it.copy(addOutletForm = form.copy(isSaving = false, errorMessage = msg)) }
+                    effects.send(OwnerUiEffect.ShowSnackbar(msg))
+                    return
+                }
+                val uploadedUrl = uploadResult.getOrThrow()
+                ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, form.pendingPhotoBytes)
+                uploadedUrl
+            }
+            form.removeExistingPhoto -> null
+            else -> form.existingPhotoUrl
+        }
 
         if (editingId != null) {
             val existing = state.value.outlets.firstOrNull { it.id == editingId }
@@ -285,7 +366,8 @@ class OwnerActionsHandler(
                 isActive = form.isActive,
                 openTime = formatRawTimeToDisplay(form.openTime, existing.openTime.ifBlank { "08.00" }),
                 closeTime = formatRawTimeToDisplay(form.closeTime, existing.closeTime.ifBlank { "21.00" }),
-                dailyTarget = form.dailyTargetInput.toLongOrNull()?.takeIf { it > 0L } ?: existing.dailyTarget
+                dailyTarget = form.dailyTargetInput.toLongOrNull()?.takeIf { it > 0L } ?: existing.dailyTarget,
+                photoUrl = finalPhotoUrl
             )
 
             val updateResult = outletRepository.updateOutlet(updatedOutlet)
@@ -308,12 +390,8 @@ class OwnerActionsHandler(
             return
         }
 
-        val slug = cleanName.removePrefix("Outlet ").removePrefix("outlet ")
-            .lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
-            .ifBlank { "baru_${System.currentTimeMillis()}" }
-
         val newOutlet = Outlet(
-            id = "outlet_$slug",
+            id = targetOutletId,
             name = normalizedName,
             address = cleanAddress,
             coordinate = resolvedCoord,
@@ -321,7 +399,8 @@ class OwnerActionsHandler(
             isOpen = true,
             openTime = formatRawTimeToDisplay(form.openTime, "08.00"),
             closeTime = formatRawTimeToDisplay(form.closeTime, "21.00"),
-            dailyTarget = form.dailyTargetInput.toLongOrNull() ?: 2_000_000L
+            dailyTarget = form.dailyTargetInput.toLongOrNull() ?: 2_000_000L,
+            photoUrl = finalPhotoUrl
         )
 
         val saveResult = outletRepository.saveOutlet(newOutlet)

@@ -89,7 +89,8 @@ data class OutletPerformanceUi(
     val damagedReportCount: Int,
     val netDepositEstimate: Long,
     val routinePreset: List<RoutinePresetItem> = emptyList(),
-    val hasTodayReport: Boolean = false
+    val hasTodayReport: Boolean = false,
+    val photoUrl: String? = null
 )
 
 data class OwnerDashboardMetrics(
@@ -309,6 +310,9 @@ data class AddOutletFormState(
     val dailyTargetInput: String = "2000000",
     val isActive: Boolean = true,
     val selectedStaffIds: Set<String> = emptySet(),
+    val existingPhotoUrl: String? = null,
+    val pendingPhotoBytes: ByteArray? = null,
+    val removeExistingPhoto: Boolean = false,
     val isSaving: Boolean = false,
     val errorMessage: String? = null
 )
@@ -401,6 +405,7 @@ data class OwnerUiState(
 
     val hasFirestoreSync: Boolean = false,
     val isLoading: Boolean = false,
+    val isUpdatingOutletPhoto: Boolean = false,
     val backendError: String? = null
 )
 
@@ -411,6 +416,8 @@ sealed interface OwnerUiEvent {
     data class OutletTabSelected(val mode: OutletTabMode) : OwnerUiEvent
     data class ToggleOutletOpenStatus(val outletId: String) : OwnerUiEvent
     data class SaveOutletRoutinePreset(val outletId: String, val items: List<RoutinePresetItem>) : OwnerUiEvent
+    data class UpdateOutletPhoto(val outletId: String, val jpegBytes: ByteArray) : OwnerUiEvent
+    data class RemoveOutletPhoto(val outletId: String) : OwnerUiEvent
 
     data class StaffSearchChanged(val query: String) : OwnerUiEvent
     data class StaffRoleFilterSelected(val filter: String) : OwnerUiEvent
@@ -437,6 +444,9 @@ sealed interface OwnerUiEvent {
     data class AddOutletTargetChanged(val targetInput: String) : OwnerUiEvent
     data class AddOutletActiveChanged(val isActive: Boolean) : OwnerUiEvent
     data class ToggleAddOutletStaff(val userId: String) : OwnerUiEvent
+    data class AddOutletPhotoSelected(val jpegBytes: ByteArray) : OwnerUiEvent
+    data object AddOutletPhotoRemoved : OwnerUiEvent
+    data class AddOutletPhotoError(val message: String) : OwnerUiEvent
     data object ResetAddOutletForm : OwnerUiEvent
     data object SubmitNewOutlet : OwnerUiEvent
 

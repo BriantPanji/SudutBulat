@@ -53,5 +53,9 @@ data class Outlet(
 
     @get:PropertyName("routine_preset")
     @set:PropertyName("routine_preset")
-    var routinePreset: List<RoutinePresetItem> = emptyList()
+    var routinePreset: List<RoutinePresetItem> = emptyList(),
+
+    @get:PropertyName("photo_url")
+    @set:PropertyName("photo_url")
+    var photoUrl: String? = null
 )

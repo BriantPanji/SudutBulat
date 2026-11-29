@@ -134,7 +134,8 @@ fun computeOwnerDerivedState(
             damagedReportCount = outletDamaged.size,
             netDepositEstimate = (revenue - expenseTotal).coerceAtLeast(0L),
             routinePreset = outlet.routinePreset,
-            hasTodayReport = hasTodayReport
+            hasTodayReport = hasTodayReport,
+            photoUrl = outlet.photoUrl
         )
     }
 

@@ -119,4 +119,13 @@ open class OutletRemoteDataSource(
         val normalized = items.filter { it.materialId.isNotBlank() && it.quantity > 0 }.map { it.toFirestoreMap() }
         col.document(outletId).update("routine_preset", normalized).await()
     }
+
+    open suspend fun updateOutletPhoto(
+        outletId: String,
+        photoUrl: String?
+    ): Result<Unit> = runCatching {
+        val col = outletsCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        require(outletId.isNotBlank()) { "Outlet ID tidak boleh kosong saat memperbarui foto outlet." }
+        col.document(outletId).update("photo_url", photoUrl?.takeIf { it.isNotBlank() }).await()
+    }
 }

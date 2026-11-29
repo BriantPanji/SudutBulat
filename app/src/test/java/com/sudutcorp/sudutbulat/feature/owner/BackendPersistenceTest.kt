@@ -71,6 +71,19 @@ private class FakeCatalogMediaUploader(
             Result.success(resultUrl)
         }
     }
+
+    override suspend fun uploadOutletPhoto(
+        outletId: String,
+        jpegBytes: ByteArray,
+        folder: String
+    ): Result<String> {
+        uploadCalls += 1
+        return if (shouldFail) {
+            Result.failure(IllegalStateException("Network error"))
+        } else {
+            Result.success(resultUrl)
+        }
+    }
 }
 
 private class FakeAuthRepository(var shouldFailRegister: Boolean = false) : AuthRepository() {
@@ -557,5 +570,54 @@ class BackendPersistenceTest {
         vm.submitCatalogItem()
         assertNull(productDs.products[savedProduct.id]?.photoUrl)
         assertEquals(2, uploader.uploadCalls)
+    }
+
+    @Test
+    fun ownerAndStaffCanUpdateAndRemoveOutletProfilePhoto() = runBlocking {
+        val outletDs = FakeOutletRemoteDataSource().apply {
+            outlets["outlet_sudirman"] = com.sudutcorp.sudutbulat.data.model.Outlet(
+                id = "outlet_sudirman",
+                name = "Sudirman",
+                address = "Jl. Sudirman No. 28",
+                isActive = true,
+                isOpen = true
+            )
+        }
+        val outletMap = outletDs.outlets["outlet_sudirman"]!!
+            .copy(photoUrl = "https://res.cloudinary.com/demo/image/upload/outlet/sudirman.jpg")
+            .toFirestoreMap()
+        assertEquals("https://res.cloudinary.com/demo/image/upload/outlet/sudirman.jpg", outletMap["photo_url"])
+
+        val uploader = FakeCatalogMediaUploader(
+            resultUrl = "https://res.cloudinary.com/demo/image/upload/outlet/outlet_sudirman.jpg"
+        )
+        val ownerState = MutableStateFlow(
+            computeOwnerDerivedState(OwnerUiState(outlets = outletDs.outlets.values.toList(), hasFirestoreSync = true))
+        )
+        val ownerEffects = Channel<OwnerUiEffect>(Channel.BUFFERED)
+        val ownerActions = OwnerActionsHandler(
+            outletRepository = OutletRepository(outletDs),
+            userRepository = UserRepository(FakeUserRemoteDataSource()),
+            authRepository = FakeAuthRepository(),
+            state = ownerState,
+            effects = ownerEffects,
+            mediaUploader = uploader
+        )
+
+        // 1. Owner updates outlet photo
+        ownerActions.updateOutletPhoto("outlet_sudirman", byteArrayOf(10, 20, 30))
+        assertEquals(
+            "https://res.cloudinary.com/demo/image/upload/outlet/outlet_sudirman.jpg",
+            outletDs.outlets["outlet_sudirman"]?.photoUrl
+        )
+        assertEquals(
+            "https://res.cloudinary.com/demo/image/upload/outlet/outlet_sudirman.jpg",
+            ownerState.value.outletItems.first { it.id == "outlet_sudirman" }.photoUrl
+        )
+
+        // 2. Owner removes outlet photo
+        ownerActions.removeOutletPhoto("outlet_sudirman")
+        assertNull(outletDs.outlets["outlet_sudirman"]?.photoUrl)
+        assertNull(ownerState.value.outletItems.first { it.id == "outlet_sudirman" }.photoUrl)
     }
 }

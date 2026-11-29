@@ -67,10 +67,12 @@ import com.sudutcorp.sudutbulat.core.components.SBConfirmDialog
 import com.sudutcorp.sudutbulat.core.components.SBDottedDivider
 import com.sudutcorp.sudutbulat.core.components.SBKeyValueRow
 import com.sudutcorp.sudutbulat.core.components.SBMetricCard
+import com.sudutcorp.sudutbulat.core.components.SBPhotoPreviewDialog
 import com.sudutcorp.sudutbulat.core.components.SBSectionCard
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
 import com.sudutcorp.sudutbulat.core.components.SBSubHeader
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
+import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
 import com.sudutcorp.sudutbulat.data.model.Material
 import com.sudutcorp.sudutbulat.data.model.Role
@@ -81,6 +83,7 @@ import com.sudutcorp.sudutbulat.feature.owner.OutletPerformanceUi
 import com.sudutcorp.sudutbulat.feature.owner.OwnerUiEvent
 import com.sudutcorp.sudutbulat.feature.owner.OwnerUiState
 import com.sudutcorp.sudutbulat.feature.owner.StaffItemUi
+import com.sudutcorp.sudutbulat.feature.profile.rememberProfilePhotoLauncher
 
 @Composable
 fun OwnerDetailOutletScreen(
@@ -111,6 +114,7 @@ fun OwnerDetailOutletScreen(
         allOutletStaff = allOutletStaff,
         activeMaterials = activeMaterials,
         recentReports = recentOutletReports,
+        isUpdatingPhoto = uiState.isUpdatingOutletPhoto,
         onBackClick = { navController.popBackStackSafe() },
         onEditClick = {
             if (outlet != null) onEditOutletClick(outlet.id)
@@ -124,6 +128,12 @@ fun OwnerDetailOutletScreen(
         onSaveRoutinePreset = { items ->
             if (outlet != null) onEvent(OwnerUiEvent.SaveOutletRoutinePreset(outlet.id, items))
         },
+        onUpdateOutletPhoto = { bytes ->
+            if (outlet != null) onEvent(OwnerUiEvent.UpdateOutletPhoto(outlet.id, bytes))
+        },
+        onRemoveOutletPhoto = {
+            if (outlet != null) onEvent(OwnerUiEvent.RemoveOutletPhoto(outlet.id))
+        },
         onReportClick = onReportClick
     )
 }
@@ -136,11 +146,14 @@ fun OwnerDetailOutletContent(
     allOutletStaff: List<StaffItemUi> = emptyList(),
     activeMaterials: List<Material> = emptyList(),
     recentReports: List<DailyReportListItemUi> = emptyList(),
+    isUpdatingPhoto: Boolean = false,
     onBackClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
     onToggleOpenStatus: () -> Unit = {},
     onSaveStaffAssignment: (Set<String>) -> Unit = {},
     onSaveRoutinePreset: (List<RoutinePresetItem>) -> Unit = {},
+    onUpdateOutletPhoto: (ByteArray) -> Unit = {},
+    onRemoveOutletPhoto: () -> Unit = {},
     onReportClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -160,6 +173,14 @@ fun OwnerDetailOutletContent(
     var showOverrideStatusDialog by rememberSaveable { mutableStateOf(false) }
     var showStaffPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showRoutinePresetSheet by rememberSaveable { mutableStateOf(false) }
+    var showPhotoOptionsSheet by rememberSaveable { mutableStateOf(false) }
+    var showPhotoPreview by rememberSaveable { mutableStateOf(false) }
+    val photoLauncher = rememberProfilePhotoLauncher(
+        onPhotoReady = onUpdateOutletPhoto,
+        onError = {},
+        targetSizePx = ProfileImageProcessor.TARGET_CATALOG_PX,
+        enableCrop = true
+    )
     var draftSelectedStaffIds by remember(outlet?.id, outlet?.staffIds) {
         mutableStateOf(outlet?.staffIds?.toSet() ?: emptySet())
     }
@@ -217,20 +238,19 @@ fun OwnerDetailOutletContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            modifier = Modifier.size(44.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = SBColor.Primary_100
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_store),
-                                    contentDescription = "Outlet",
-                                    tint = SBColor.Primary_550,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                        OutletPhotoThumbnail(
+                            photoUrl = outlet?.photoUrl,
+                            contentDescription = "Foto profil Outlet $outletName",
+                            size = 52.dp,
+                            cornerRadius = 14.dp,
+                            isLoading = isUpdatingPhoto,
+                            showCameraBadge = outlet != null,
+                            onClick = if (outlet != null && !isUpdatingPhoto) {
+                                { showPhotoOptionsSheet = true }
+                            } else {
+                                null
                             }
-                        }
+                        )
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Outlet $outletName", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = SBColor.Grey_700)
@@ -489,6 +509,43 @@ fun OwnerDetailOutletContent(
                 }
             }
         }
+    }
+
+    if (showPhotoOptionsSheet && outlet != null) {
+        val hasPhoto = !outlet.photoUrl.isNullOrBlank()
+        OutletPhotoOptionsBottomSheet(
+            hasExistingPhoto = hasPhoto,
+            onDismiss = { showPhotoOptionsSheet = false },
+            onPickFromGalleryClick = {
+                showPhotoOptionsSheet = false
+                photoLauncher.launchGalleryPicker()
+            },
+            onTakePhotoClick = {
+                showPhotoOptionsSheet = false
+                photoLauncher.launchCameraCapture()
+            },
+            onViewPhotoClick = if (hasPhoto) {
+                {
+                    showPhotoOptionsSheet = false
+                    showPhotoPreview = true
+                }
+            } else {
+                null
+            },
+            onRemovePhotoClick = {
+                showPhotoOptionsSheet = false
+                onRemoveOutletPhoto()
+            }
+        )
+    }
+
+    val previewPhotoUrl = outlet?.photoUrl?.takeIf { it.isNotBlank() }
+    if (showPhotoPreview && previewPhotoUrl != null) {
+        SBPhotoPreviewDialog(
+            photoUrl = previewPhotoUrl,
+            contentDescription = "Foto profil Outlet $outletName",
+            onDismiss = { showPhotoPreview = false }
+        )
     }
 
     if (showOverrideStatusDialog) {

@@ -33,14 +33,18 @@ import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.components.SBConfirmDialog
 import com.sudutcorp.sudutbulat.core.components.SBMetricCard
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
+import com.sudutcorp.sudutbulat.core.components.SBPhotoPreviewDialog
 import com.sudutcorp.sudutbulat.core.components.SBSectionCard
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
+import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.buildInitials
 import com.sudutcorp.sudutbulat.core.util.formatDecimal
 import com.sudutcorp.sudutbulat.data.model.Outlet
+import com.sudutcorp.sudutbulat.feature.outlet.OutletPhotoOptionsBottomSheet
 import com.sudutcorp.sudutbulat.feature.outlet.OutletStockFilter
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiEvent
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiState
+import com.sudutcorp.sudutbulat.feature.profile.rememberProfilePhotoLauncher
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -61,6 +65,15 @@ fun OutletHomeScreen(
     val outlet = uiState.assignedOutlet
     val metrics = uiState.dashboardMetrics
     var showToggleOpenDialog by rememberSaveable { mutableStateOf(false) }
+    var showOutletPhotoSheet by rememberSaveable { mutableStateOf(false) }
+    var showOutletPhotoPreview by rememberSaveable { mutableStateOf(false) }
+
+    val outletPhotoLauncher = rememberProfilePhotoLauncher(
+        onPhotoReady = { bytes -> onEvent(OutletUiEvent.UpdateAssignedOutletPhoto(bytes)) },
+        onError = {},
+        targetSizePx = ProfileImageProcessor.TARGET_CATALOG_PX,
+        enableCrop = true
+    )
 
     val firstName = remember(uiState.staffName) {
         uiState.staffName.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotBlank() } ?: "Staf"
@@ -159,7 +172,9 @@ fun OutletHomeScreen(
         AssignedOutletCard(
             outlet = outlet,
             isToggleEnabled = outlet != null && outlet.isActive && !uiState.isActionLoading,
-            onToggleOpenClick = { showToggleOpenDialog = true }
+            onToggleOpenClick = { showToggleOpenDialog = true },
+            isUpdatingPhoto = uiState.isUpdatingOutletPhoto,
+            onPhotoClick = { showOutletPhotoSheet = true }
         )
 
         OutletHeroSalesCard(
@@ -335,6 +350,43 @@ fun OutletHomeScreen(
                 showToggleOpenDialog = false
                 onEvent(OutletUiEvent.ToggleAssignedOutletOpen)
             }
+        )
+    }
+
+    if (showOutletPhotoSheet && outlet != null && outlet.isActive) {
+        val hasPhoto = !outlet.photoUrl.isNullOrBlank()
+        OutletPhotoOptionsBottomSheet(
+            hasExistingPhoto = hasPhoto,
+            onDismiss = { showOutletPhotoSheet = false },
+            onPickFromGalleryClick = {
+                showOutletPhotoSheet = false
+                outletPhotoLauncher.launchGalleryPicker()
+            },
+            onTakePhotoClick = {
+                showOutletPhotoSheet = false
+                outletPhotoLauncher.launchCameraCapture()
+            },
+            onViewPhotoClick = if (hasPhoto) {
+                {
+                    showOutletPhotoSheet = false
+                    showOutletPhotoPreview = true
+                }
+            } else {
+                null
+            },
+            onRemovePhotoClick = {
+                showOutletPhotoSheet = false
+                onEvent(OutletUiEvent.RemoveAssignedOutletPhoto)
+            }
+        )
+    }
+
+    val previewPhotoUrl = outlet?.photoUrl?.takeIf { it.isNotBlank() }
+    if (showOutletPhotoPreview && previewPhotoUrl != null) {
+        SBPhotoPreviewDialog(
+            photoUrl = previewPhotoUrl,
+            contentDescription = outlet.name,
+            onDismiss = { showOutletPhotoPreview = false }
         )
     }
 }

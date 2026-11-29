@@ -104,7 +104,8 @@ object FirestoreMappers {
             openTime = getString("open_time").orEmpty().ifBlank { "08.00" },
             closeTime = getString("close_time").orEmpty().ifBlank { "21.00" },
             dailyTarget = getLong("daily_target") ?: 2_000_000L,
-            routinePreset = rawPreset
+            routinePreset = rawPreset,
+            photoUrl = getString("photo_url")?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -125,7 +126,8 @@ object FirestoreMappers {
         "open_time" to openTime,
         "close_time" to closeTime,
         "daily_target" to dailyTarget,
-        "routine_preset" to routinePreset.filter { it.materialId.isNotBlank() && it.quantity > 0 }.map { it.toFirestoreMap() }
+        "routine_preset" to routinePreset.filter { it.materialId.isNotBlank() && it.quantity > 0 }.map { it.toFirestoreMap() },
+        "photo_url" to photoUrl?.takeIf { it.isNotBlank() }
     )
 
     fun DocumentSnapshot.toMaterialCategory(): MaterialCategory {

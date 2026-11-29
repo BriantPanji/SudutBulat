@@ -77,6 +77,75 @@ internal class OutletActionsHandler(
             .onFailure { e -> onReportError("mengubah status outlet", e) }
     }
 
+    suspend fun updateAssignedOutletPhoto(jpegBytes: ByteArray) {
+        val outlet = state.value.assignedOutlet
+        if (outlet == null || !outlet.isActive) {
+            effects.send(OutletUiEffect.ShowSnackbar("Outlet tidak ditemukan atau nonaktif."))
+            return
+        }
+        if (jpegBytes.isEmpty()) return
+
+        val displayName = assignedOutletDisplayName(outlet)
+        state.update { it.copy(isUpdatingOutletPhoto = true) }
+
+        val uploadResult = mediaUploader.uploadOutletPhoto(outletId = outlet.id, jpegBytes = jpegBytes)
+        if (uploadResult.isFailure) {
+            state.update { it.copy(isUpdatingOutletPhoto = false) }
+            onReportError("mengunggah foto outlet", uploadResult.exceptionOrNull() ?: IllegalStateException("Upload gagal."))
+            return
+        }
+
+        val uploadedUrl = uploadResult.getOrThrow()
+        ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, jpegBytes)
+
+        outletRepository.updateOutletPhoto(outlet.id, uploadedUrl)
+            .onSuccess {
+                state.update { current ->
+                    val updatedOutlets = current.rawOutlets.map {
+                        if (it.id == outlet.id) it.copy(photoUrl = uploadedUrl) else it
+                    }
+                    recomputeOutletState(
+                        current.copy(rawOutlets = updatedOutlets, isUpdatingOutletPhoto = false),
+                        authRepository.getCurrentUserEmail()
+                    )
+                }
+                effects.send(OutletUiEffect.ShowSnackbar("Foto profil $displayName berhasil diperbarui."))
+            }
+            .onFailure { e ->
+                state.update { it.copy(isUpdatingOutletPhoto = false) }
+                onReportError("menyimpan foto outlet", e)
+            }
+    }
+
+    suspend fun removeAssignedOutletPhoto() {
+        val outlet = state.value.assignedOutlet
+        if (outlet == null || !outlet.isActive) {
+            effects.send(OutletUiEffect.ShowSnackbar("Outlet tidak ditemukan atau nonaktif."))
+            return
+        }
+
+        val displayName = assignedOutletDisplayName(outlet)
+        state.update { it.copy(isUpdatingOutletPhoto = true) }
+
+        outletRepository.updateOutletPhoto(outlet.id, null)
+            .onSuccess {
+                state.update { current ->
+                    val updatedOutlets = current.rawOutlets.map {
+                        if (it.id == outlet.id) it.copy(photoUrl = null) else it
+                    }
+                    recomputeOutletState(
+                        current.copy(rawOutlets = updatedOutlets, isUpdatingOutletPhoto = false),
+                        authRepository.getCurrentUserEmail()
+                    )
+                }
+                effects.send(OutletUiEffect.ShowSnackbar("Foto profil $displayName dihapus."))
+            }
+            .onFailure { e ->
+                state.update { it.copy(isUpdatingOutletPhoto = false) }
+                onReportError("menghapus foto outlet", e)
+            }
+    }
+
     suspend fun confirmDistribution(
         distributionId: String,
         receivedByItemId: Map<String, Int>,

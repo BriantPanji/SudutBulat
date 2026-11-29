@@ -8,6 +8,7 @@ import com.sudutcorp.sudutbulat.core.util.orDefaultMedan
 import com.sudutcorp.sudutbulat.core.util.sanitizeTimeDigits
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.model.Role
+import com.sudutcorp.sudutbulat.data.remote.CloudinaryMediaUploader
 import com.sudutcorp.sudutbulat.data.repository.DailyReportRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialDistributionRepository
 import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
@@ -35,7 +36,8 @@ class OwnerViewModel(
     private val productRepository: ProductRepository,
     private val materialDistributionRepository: MaterialDistributionRepository,
     private val authRepository: AuthRepository,
-    private val notificationRepository: NotificationRepository? = null
+    private val notificationRepository: NotificationRepository? = null,
+    mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(computeOwnerDerivedState(OwnerUiState(isLoading = true)))
@@ -51,7 +53,8 @@ class OwnerViewModel(
         state = _state,
         effects = _effects,
         dailyReportRepository = dailyReportRepository,
-        notificationRepository = notificationRepository
+        notificationRepository = notificationRepository,
+        mediaUploader = mediaUploader
     )
 
     init {
@@ -186,6 +189,8 @@ class OwnerViewModel(
             is OwnerUiEvent.OutletTabSelected -> _state.update { it.copy(outletTabMode = event.mode) }
             is OwnerUiEvent.ToggleOutletOpenStatus -> viewModelScope.launch { actions.toggleOutletOpenStatus(event.outletId) }
             is OwnerUiEvent.SaveOutletRoutinePreset -> viewModelScope.launch { actions.saveOutletRoutinePreset(event.outletId, event.items) }
+            is OwnerUiEvent.UpdateOutletPhoto -> viewModelScope.launch { actions.updateOutletPhoto(event.outletId, event.jpegBytes) }
+            is OwnerUiEvent.RemoveOutletPhoto -> viewModelScope.launch { actions.removeOutletPhoto(event.outletId) }
 
             is OwnerUiEvent.StaffSearchChanged -> _state.update { it.copy(staffSearchQuery = event.query) }
             is OwnerUiEvent.StaffRoleFilterSelected -> _state.update { it.copy(staffRoleFilter = event.filter) }
@@ -231,7 +236,8 @@ class OwnerViewModel(
                             openTime = sanitizeTimeDigits(targetOutlet.openTime).ifBlank { "0800" },
                             closeTime = sanitizeTimeDigits(targetOutlet.closeTime).ifBlank { "2100" },
                             dailyTargetInput = targetOutlet.dailyTarget.coerceAtLeast(0L).toString(),
-                            isActive = targetOutlet.isActive
+                            isActive = targetOutlet.isActive,
+                            existingPhotoUrl = targetOutlet.photoUrl
                         )
                     )
                 }
@@ -268,6 +274,27 @@ class OwnerViewModel(
                 val set = current.addOutletForm.selectedStaffIds.toMutableSet()
                 if (!set.add(event.userId)) set.remove(event.userId)
                 current.copy(addOutletForm = current.addOutletForm.copy(selectedStaffIds = set, errorMessage = null))
+            }
+            is OwnerUiEvent.AddOutletPhotoSelected -> _state.update {
+                it.copy(
+                    addOutletForm = it.addOutletForm.copy(
+                        pendingPhotoBytes = event.jpegBytes,
+                        removeExistingPhoto = false,
+                        errorMessage = null
+                    )
+                )
+            }
+            OwnerUiEvent.AddOutletPhotoRemoved -> _state.update {
+                it.copy(
+                    addOutletForm = it.addOutletForm.copy(
+                        pendingPhotoBytes = null,
+                        removeExistingPhoto = true,
+                        errorMessage = null
+                    )
+                )
+            }
+            is OwnerUiEvent.AddOutletPhotoError -> _state.update {
+                it.copy(addOutletForm = it.addOutletForm.copy(errorMessage = event.message))
             }
             OwnerUiEvent.ResetAddOutletForm -> _state.update { it.copy(addOutletForm = AddOutletFormState()) }
             OwnerUiEvent.SubmitNewOutlet -> viewModelScope.launch { actions.submitNewOutlet() }

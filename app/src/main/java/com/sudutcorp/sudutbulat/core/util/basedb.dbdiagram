@@ -30,6 +30,7 @@ Table outlets {
   total_pieces_sold int [not null, default: 0]
   target_percentage float [not null, default: 0]
   routine_preset array // list of { material_id, quantity } set by Owner/Warehouse
+  photo_url string // Cloudinary secure_url (folder outlet)
 }
 
 Table material_categories {

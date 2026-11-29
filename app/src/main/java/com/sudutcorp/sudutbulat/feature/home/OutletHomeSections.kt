@@ -45,6 +45,7 @@ import com.sudutcorp.sudutbulat.data.model.Outlet
 import com.sudutcorp.sudutbulat.data.model.ReportReviewStatus
 import com.sudutcorp.sudutbulat.feature.outlet.OutletDashboardMetrics
 import com.sudutcorp.sudutbulat.feature.outlet.OutletDistributionUi
+import com.sudutcorp.sudutbulat.feature.outlet.OutletPhotoThumbnail
 import com.sudutcorp.sudutbulat.feature.outlet.OutletReportHistoryItemUi
 import java.util.Locale
 
@@ -53,7 +54,9 @@ fun AssignedOutletCard(
     outlet: Outlet?,
     isToggleEnabled: Boolean,
     onToggleOpenClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isUpdatingPhoto: Boolean = false,
+    onPhotoClick: (() -> Unit)? = null
 ) {
     val outletTitle = outlet?.let {
         if (it.name.startsWith("Outlet", ignoreCase = true)) it.name else "Outlet ${it.name}"
@@ -76,20 +79,15 @@ fun AssignedOutletCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = SBColor.Primary_100
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_store),
-                        contentDescription = null,
-                        tint = SBColor.Primary_550,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            OutletPhotoThumbnail(
+                photoUrl = outlet?.photoUrl,
+                contentDescription = outletTitle,
+                size = 48.dp,
+                cornerRadius = 12.dp,
+                isLoading = isUpdatingPhoto,
+                showCameraBadge = outlet != null && isActive && onPhotoClick != null,
+                onClick = if (outlet != null && isActive && !isUpdatingPhoto) onPhotoClick else null
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)

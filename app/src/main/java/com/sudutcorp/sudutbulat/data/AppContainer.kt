@@ -123,7 +123,8 @@ class DefaultAppContainer(
                     productRepository = productRepository,
                     materialDistributionRepository = materialDistributionRepository,
                     authRepository = authRepository,
-                    notificationRepository = notificationRepository
+                    notificationRepository = notificationRepository,
+                    mediaUploader = cloudinaryMediaUploader
                 )
             }
             initializer {

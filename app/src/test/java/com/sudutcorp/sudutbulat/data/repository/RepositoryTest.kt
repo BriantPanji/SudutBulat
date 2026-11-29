@@ -165,6 +165,15 @@ class FakeOutletRemoteDataSource : OutletRemoteDataSource() {
         val existing = outlets[outletId] ?: throw NoSuchElementException()
         outlets[outletId] = existing.copy(routinePreset = items)
     }
+
+    override suspend fun updateOutletPhoto(
+        outletId: String,
+        photoUrl: String?
+    ): Result<Unit> = runCatching {
+        if (shouldFail) throw RuntimeException("Simulated network failure")
+        val existing = outlets[outletId] ?: throw NoSuchElementException()
+        outlets[outletId] = existing.copy(photoUrl = photoUrl?.takeIf { it.isNotBlank() })
+    }
 }
 
 class FakeMaterialCategoryRemoteDataSource(

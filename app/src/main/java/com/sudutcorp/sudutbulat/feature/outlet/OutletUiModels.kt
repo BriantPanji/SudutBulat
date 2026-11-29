@@ -208,6 +208,7 @@ data class OutletUiState(
     val requestForm: StockRequestFormState = StockRequestFormState(),
     val reportForm: DailyReportFormState = DailyReportFormState(),
     val isActionLoading: Boolean = false,
+    val isUpdatingOutletPhoto: Boolean = false,
     val backendError: String? = null,
     // raw caches
     val rawOutlets: List<Outlet> = emptyList(),
@@ -223,6 +224,8 @@ data class OutletUiState(
 
 sealed interface OutletUiEvent {
     data object ToggleAssignedOutletOpen : OutletUiEvent
+    data class UpdateAssignedOutletPhoto(val jpegBytes: ByteArray) : OutletUiEvent
+    data object RemoveAssignedOutletPhoto : OutletUiEvent
     data class ConfirmDistribution(
         val distributionId: String,
         val receivedByItemId: Map<String, Int>,

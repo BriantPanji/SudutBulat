@@ -64,4 +64,11 @@ class OutletRepository(
     ): Result<Unit> {
         return remoteDataSource.updateRoutinePreset(outletId, items)
     }
+
+    suspend fun updateOutletPhoto(
+        outletId: String,
+        photoUrl: String?
+    ): Result<Unit> {
+        return remoteDataSource.updateOutletPhoto(outletId, photoUrl)
+    }
 }
