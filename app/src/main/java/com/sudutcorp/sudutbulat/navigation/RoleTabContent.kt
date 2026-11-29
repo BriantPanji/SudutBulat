@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.data.model.Role
+import com.sudutcorp.sudutbulat.feature.distribution.AdditionalDistributionSubTab
 import com.sudutcorp.sudutbulat.feature.distribution.DistributionScreen
+import com.sudutcorp.sudutbulat.feature.distribution.WarehouseDistributionTab
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiEffect
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiEvent
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseUiState
@@ -12,6 +14,7 @@ import com.sudutcorp.sudutbulat.feature.home.HomeScreen
 import com.sudutcorp.sudutbulat.feature.home.OutletHomeScreen
 import com.sudutcorp.sudutbulat.feature.home.WarehouseHomeScreen
 import com.sudutcorp.sudutbulat.feature.outlet.OutletScreen
+import com.sudutcorp.sudutbulat.feature.outlet.OutletStockFilter
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiEffect
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiEvent
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiState
@@ -175,6 +178,11 @@ fun RoleTabContent(
                 },
                 onNavigateToCatalog = {
                     navController.navigateSingle(OwnerSubRoutes.Catalog)
+                },
+                onNavigateToOwnerReviewReports = {
+                    onOwnerEvent(OwnerUiEvent.ReportTabSelected(ReportTabMode.LIST))
+                    onOwnerEvent(OwnerUiEvent.ReportReviewFilterSelected(ReportReviewFilter.NEEDS_REVIEW))
+                    onSelectTab(2)
                 }
             )
         }
@@ -211,10 +219,26 @@ fun RoleTabContent(
                 onLogout = onLogout,
                 userRole = role,
                 userEmail = userEmail,
+                warehouseUiState = warehouseUiState,
+                catalogItemsCount = catalogUiState.catalogItems.size,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
                 unreadNotificationCount = unreadNotificationCount,
-                onNavigateToNotifications = onOpenNotifications
+                onNavigateToNotifications = onOpenNotifications,
+                onNavigateToCreateDistribution = {
+                    navController.navigateSingle(
+                        route = OwnerSubRoutes.CreateDistribution,
+                        beforeNavigate = { onWarehouseEvent(WarehouseUiEvent.InitCreateForm()) }
+                    )
+                },
+                onNavigateToWarehouseRequests = {
+                    onWarehouseEvent(WarehouseUiEvent.SelectDistributionTab(WarehouseDistributionTab.ADDITIONAL))
+                    onWarehouseEvent(WarehouseUiEvent.SelectAdditionalSubTab(AdditionalDistributionSubTab.UNCONFIRMED))
+                    onSelectTab(2)
+                },
+                onNavigateToWarehouseCatalog = {
+                    onSelectTab(1)
+                }
             )
         }
         Role.OUTLET -> when (pageIndex) {
@@ -248,10 +272,23 @@ fun RoleTabContent(
                 onLogout = onLogout,
                 userRole = role,
                 userEmail = userEmail,
+                outletUiState = outletUiState,
+                onOutletEvent = onOutletEvent,
                 profileUiState = profileUiState,
                 onProfileEvent = onProfileEvent,
                 unreadNotificationCount = unreadNotificationCount,
-                onNavigateToNotifications = onOpenNotifications
+                onNavigateToNotifications = onOpenNotifications,
+                onNavigateToOutletStockConfirm = {
+                    onOutletEvent(OutletUiEvent.SelectStockFilter(OutletStockFilter.NEED_CONFIRM))
+                    onSelectTab(1)
+                },
+                onNavigateToOutletStockRequest = {
+                    onOutletEvent(OutletUiEvent.SetStockRequestSheetVisible(true))
+                    onSelectTab(1)
+                },
+                onNavigateToOutletReport = {
+                    onSelectTab(2)
+                }
             )
         }
     }

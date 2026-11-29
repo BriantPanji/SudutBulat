@@ -84,6 +84,19 @@ private class FakeCatalogMediaUploader(
             Result.success(resultUrl)
         }
     }
+
+    override suspend fun uploadProfilePhoto(
+        userId: String,
+        jpegBytes: ByteArray,
+        folder: String
+    ): Result<String> {
+        uploadCalls += 1
+        return if (shouldFail) {
+            Result.failure(IllegalStateException("Network error"))
+        } else {
+            Result.success(resultUrl)
+        }
+    }
 }
 
 private class FakeAuthRepository(var shouldFailRegister: Boolean = false) : AuthRepository() {
@@ -405,13 +418,23 @@ class BackendPersistenceTest {
     fun submitNewUserFailsWhenAuthFailsAndSucceedsWhenBothPass() = runBlocking {
         val userDs = FakeUserRemoteDataSource()
         val authRepo = FakeAuthRepository(shouldFailRegister = true)
+        val uploader = FakeCatalogMediaUploader(
+            resultUrl = "https://res.cloudinary.com/demo/image/upload/pp/gudang_sari_dewi.jpg"
+        )
         val state = MutableStateFlow(
             OwnerUiState(
+                users = listOf(
+                    User(id = "staff_lama", name = "Lama", email = "lama@gmail.com", role = Role.OUTLET)
+                ),
                 addUserForm = AddUserFormState(
                     selectedRole = Role.WAREHOUSE,
                     fullName = "Sari Dewi",
-                    emailOrPhone = "sari@sudutbulat.id",
-                    password = "password123"
+                    loginCode = "gudang_sari",
+                    isLoginCodeEdited = true,
+                    email = "sari@sudutbulat.id",
+                    password = "password123",
+                    confirmPassword = "password123",
+                    pendingPhotoBytes = byteArrayOf(1, 2, 3)
                 )
             )
         )
@@ -421,22 +444,44 @@ class BackendPersistenceTest {
             userRepository = UserRepository(userDs),
             authRepository = authRepo,
             state = state,
-            effects = effects
+            effects = effects,
+            mediaUploader = uploader
         )
 
-        // 1. Fail on Auth
+        // 1. Validation: reject duplicate loginCode, invalid email, and mismatched confirmPassword
+        state.value = state.value.copy(addUserForm = state.value.addUserForm.copy(loginCode = "staff_lama"))
+        handler.submitNewUser()
+        assertTrue(userDs.users.isEmpty())
+        assertTrue(state.value.addUserForm.errorMessage?.contains("sudah digunakan") == true)
+
+        state.value = state.value.copy(addUserForm = state.value.addUserForm.copy(loginCode = "gudang_sari", email = "08123456789"))
+        handler.submitNewUser()
+        assertTrue(userDs.users.isEmpty())
+        assertTrue(state.value.addUserForm.errorMessage?.contains("Format email") == true)
+
+        state.value = state.value.copy(addUserForm = state.value.addUserForm.copy(email = "sari@sudutbulat.id", confirmPassword = "beda"))
+        handler.submitNewUser()
+        assertTrue(userDs.users.isEmpty())
+        assertTrue(state.value.addUserForm.errorMessage?.contains("Konfirmasi") == true)
+
+        // Restore valid form
+        state.value = state.value.copy(addUserForm = state.value.addUserForm.copy(confirmPassword = "password123"))
+
+        // 2. Fail on Auth
         handler.submitNewUser()
         assertTrue(userDs.users.isEmpty())
         assertNotNull(state.value.addUserForm.errorMessage)
         assertTrue(effects.tryReceive().getOrNull() is OwnerUiEffect.ShowSnackbar)
 
-        // 2. Succeed on Auth + Firestore
+        // 3. Succeed on Photo Upload + Auth + Firestore
         authRepo.shouldFailRegister = false
         handler.submitNewUser()
         assertEquals(1, userDs.users.size)
         val saved = userDs.users.values.first()
+        assertEquals("gudang_sari", saved.id)
         assertEquals("uid_sari", saved.authUid)
         assertEquals(Role.WAREHOUSE, saved.role)
+        assertEquals("https://res.cloudinary.com/demo/image/upload/pp/gudang_sari_dewi.jpg", saved.photoUrl)
         assertTrue(effects.tryReceive().getOrNull() is OwnerUiEffect.ShowSnackbar)
         assertEquals(OwnerUiEffect.NavigateBack, effects.tryReceive().getOrNull())
     }

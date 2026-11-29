@@ -301,26 +301,79 @@ class OwnerViewModel(
 
             is OwnerUiEvent.InitAddUserForm -> _state.update { current ->
                 val outletId = event.preselectedOutletId?.takeIf { it.isNotBlank() }
+                    ?: current.outletItems.firstOrNull { it.isActive }?.id
                     ?: current.outletItems.firstOrNull()?.id.orEmpty()
                 current.copy(addUserForm = AddUserFormState(selectedRole = Role.OUTLET, selectedOutletId = outletId))
             }
-            is OwnerUiEvent.AddUserRoleSelected -> _state.update {
-                it.copy(addUserForm = it.addUserForm.copy(selectedRole = event.role, errorMessage = null))
+            is OwnerUiEvent.AddUserRoleSelected -> _state.update { current ->
+                val form = current.addUserForm
+                val nextLoginCode = if (form.isLoginCodeEdited) {
+                    form.loginCode
+                } else {
+                    suggestUserLoginCode(event.role, form.fullName)
+                }
+                val nextOutletId = if (event.role == Role.OUTLET && form.selectedOutletId.isBlank()) {
+                    current.outletItems.firstOrNull { it.isActive }?.id.orEmpty()
+                } else {
+                    form.selectedOutletId
+                }
+                current.copy(
+                    addUserForm = form.copy(
+                        selectedRole = event.role,
+                        loginCode = nextLoginCode,
+                        selectedOutletId = nextOutletId,
+                        errorMessage = null
+                    )
+                )
             }
-            is OwnerUiEvent.AddUserNameChanged -> _state.update {
-                it.copy(addUserForm = it.addUserForm.copy(fullName = event.fullName, errorMessage = null))
+            is OwnerUiEvent.AddUserNameChanged -> _state.update { current ->
+                val form = current.addUserForm
+                val nextLoginCode = if (form.isLoginCodeEdited) {
+                    form.loginCode
+                } else {
+                    suggestUserLoginCode(form.selectedRole, event.fullName)
+                }
+                current.copy(
+                    addUserForm = form.copy(
+                        fullName = event.fullName,
+                        loginCode = nextLoginCode,
+                        errorMessage = null
+                    )
+                )
+            }
+            is OwnerUiEvent.AddUserLoginCodeChanged -> _state.update { current ->
+                val sanitized = event.loginCode
+                    .lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^a-z0-9_]"), "")
+                    .take(32)
+                current.copy(
+                    addUserForm = current.addUserForm.copy(
+                        loginCode = sanitized,
+                        isLoginCodeEdited = sanitized.isNotBlank(),
+                        errorMessage = null
+                    )
+                )
             }
             is OwnerUiEvent.AddUserEmailChanged -> _state.update {
-                it.copy(addUserForm = it.addUserForm.copy(emailOrPhone = event.emailOrPhone, errorMessage = null))
+                it.copy(addUserForm = it.addUserForm.copy(email = event.email, errorMessage = null))
             }
             is OwnerUiEvent.AddUserPasswordChanged -> _state.update {
                 it.copy(addUserForm = it.addUserForm.copy(password = event.password, errorMessage = null))
             }
-            OwnerUiEvent.ToggleAddUserPasswordVisibility -> _state.update {
-                it.copy(addUserForm = it.addUserForm.copy(isPasswordVisible = !it.addUserForm.isPasswordVisible))
+            is OwnerUiEvent.AddUserConfirmPasswordChanged -> _state.update {
+                it.copy(addUserForm = it.addUserForm.copy(confirmPassword = event.confirmPassword, errorMessage = null))
             }
             is OwnerUiEvent.AddUserOutletSelected -> _state.update {
                 it.copy(addUserForm = it.addUserForm.copy(selectedOutletId = event.outletId, errorMessage = null))
+            }
+            is OwnerUiEvent.AddUserPhotoSelected -> _state.update {
+                it.copy(addUserForm = it.addUserForm.copy(pendingPhotoBytes = event.jpegBytes, errorMessage = null))
+            }
+            OwnerUiEvent.AddUserPhotoRemoved -> _state.update {
+                it.copy(addUserForm = it.addUserForm.copy(pendingPhotoBytes = null, errorMessage = null))
+            }
+            is OwnerUiEvent.AddUserPhotoError -> _state.update {
+                it.copy(addUserForm = it.addUserForm.copy(errorMessage = event.message))
             }
             OwnerUiEvent.SubmitNewUser -> viewModelScope.launch { actions.submitNewUser() }
 
@@ -333,5 +386,16 @@ class OwnerViewModel(
             }
             OwnerUiEvent.DismissBackendError -> _state.update { it.copy(backendError = null) }
         }
+    }
+
+    private fun suggestUserLoginCode(role: Role, fullName: String): String {
+        val slug = fullName.trim()
+            .lowercase(java.util.Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+            .take(24)
+        if (slug.isBlank()) return ""
+        val prefix = if (role == Role.WAREHOUSE) "gudang" else "staff"
+        return "${prefix}_$slug"
     }
 }

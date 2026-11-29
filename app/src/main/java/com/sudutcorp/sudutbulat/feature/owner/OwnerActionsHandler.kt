@@ -441,11 +441,30 @@ class OwnerActionsHandler(
     suspend fun submitNewUser() {
         val form = state.value.addUserForm
         val cleanName = form.fullName.trim()
-        val cleanEmailInput = form.emailOrPhone.trim()
+        val cleanEmail = form.email.trim().lowercase(Locale.ROOT)
+        val prefix = if (form.selectedRole == Role.WAREHOUSE) "gudang" else "staff"
+        val fallbackSlug = cleanName.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_').take(24)
+        val resolvedLoginCode = form.loginCode
+            .trim()
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9_]"), "")
+            .ifBlank { if (fallbackSlug.isNotBlank()) "${prefix}_$fallbackSlug" else "" }
+
+        val emailRegex = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+        val loginCodeRegex = Regex("^[a-z0-9_]{3,32}$")
+        val existingUsers = state.value.users
+
         val error = when {
             cleanName.isBlank() -> "Nama lengkap wajib diisi."
-            cleanEmailInput.isBlank() -> "Email atau nomor HP wajib diisi."
+            !loginCodeRegex.matches(resolvedLoginCode) -> "Kode login minimal 3 karakter (huruf kecil, angka, atau _)."
+            existingUsers.any { it.id.equals(resolvedLoginCode, ignoreCase = true) } ->
+                "Kode login \"$resolvedLoginCode\" sudah digunakan akun lain."
+            cleanEmail.isBlank() -> "Email akun wajib diisi."
+            !emailRegex.matches(cleanEmail) -> "Format email tidak valid (contoh: dimas@gmail.com)."
+            existingUsers.any { it.email.equals(cleanEmail, ignoreCase = true) } ->
+                "Email $cleanEmail sudah terdaftar pada akun lain."
             form.password.length < 6 -> "Kata sandi sementara minimal 6 karakter."
+            form.confirmPassword != form.password -> "Konfirmasi kata sandi tidak cocok."
             form.selectedRole == Role.OUTLET && form.selectedOutletId.isBlank() -> "Pilih outlet tempat staf ditugaskan."
             else -> null
         }
@@ -456,16 +475,27 @@ class OwnerActionsHandler(
 
         state.update { it.copy(addUserForm = form.copy(isSaving = true, errorMessage = null)) }
 
-        val normalizedEmail = if (cleanEmailInput.contains("@")) {
-            cleanEmailInput.lowercase(Locale.ROOT)
+        // Upload optional profile photo before creating Firebase Auth account to avoid orphan auth users on upload failure
+        val uploadedPhotoUrl: String? = if (form.pendingPhotoBytes != null && form.pendingPhotoBytes.isNotEmpty()) {
+            val uploadResult = mediaUploader.uploadProfilePhoto(
+                userId = resolvedLoginCode,
+                jpegBytes = form.pendingPhotoBytes,
+                folder = CloudinaryMediaUploader.DEFAULT_PROFILE_PHOTO_FOLDER
+            )
+            if (uploadResult.isFailure) {
+                val msg = "Gagal mengunggah foto profil: ${uploadResult.exceptionOrNull()?.readableMessage()}"
+                state.update { it.copy(addUserForm = form.copy(isSaving = false, errorMessage = msg)) }
+                effects.send(OwnerUiEffect.ShowSnackbar(msg))
+                return
+            }
+            val url = uploadResult.getOrThrow()
+            ProfileImageProcessor.cacheJpegForUrl(url, form.pendingPhotoBytes)
+            url
         } else {
-            "${cleanEmailInput.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")}@sudutbulat.id"
+            null
         }
-        val slug = cleanName.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
-            .ifBlank { "user_${System.currentTimeMillis()}" }
-        val prefix = if (form.selectedRole == Role.WAREHOUSE) "gudang" else "staff"
 
-        val authResult = authRepository.registerUserAccount(normalizedEmail, form.password)
+        val authResult = authRepository.registerUserAccount(cleanEmail, form.password)
         if (authResult.isFailure) {
             val msg = "Gagal membuat akun Auth: ${authResult.exceptionOrNull()?.readableMessage()}"
             state.update { it.copy(addUserForm = form.copy(isSaving = false, errorMessage = msg)) }
@@ -475,13 +505,14 @@ class OwnerActionsHandler(
 
         val authUid = authResult.getOrNull()
         val newUser = User(
-            id = "${prefix}_$slug",
+            id = resolvedLoginCode,
             name = cleanName,
-            email = normalizedEmail,
+            email = cleanEmail,
             role = form.selectedRole,
             outletId = if (form.selectedRole == Role.OUTLET) form.selectedOutletId else null,
             isActive = true,
-            authUid = authUid
+            authUid = authUid,
+            photoUrl = uploadedPhotoUrl
         )
 
         val saveResult = userRepository.saveUser(newUser)
@@ -497,7 +528,9 @@ class OwnerActionsHandler(
             computeOwnerDerivedState(
                 current.copy(
                     users = updated,
-                    addUserForm = AddUserFormState(selectedOutletId = current.outletItems.firstOrNull()?.id.orEmpty())
+                    addUserForm = AddUserFormState(
+                        selectedOutletId = current.outletItems.firstOrNull { it.isActive }?.id.orEmpty()
+                    )
                 )
             )
         }

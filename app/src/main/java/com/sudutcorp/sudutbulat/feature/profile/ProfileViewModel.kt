@@ -29,7 +29,9 @@ data class ProfileIdentityUi(
     val email: String,
     val roleLabel: String,
     val initials: String,
-    val photoUrl: String?
+    val photoUrl: String?,
+    val outletId: String? = null,
+    val isActive: Boolean = true
 )
 
 data class ChangePasswordUiState(
@@ -128,7 +130,9 @@ fun resolveProfileIdentity(
         email = resolvedEmail,
         roleLabel = roleLabel,
         initials = buildInitials(cleanDisplayName),
-        photoUrl = resolvedPhotoUrl
+        photoUrl = resolvedPhotoUrl,
+        outletId = matchedUser?.outletId?.takeIf { it.isNotBlank() },
+        isActive = matchedUser?.isActive ?: true
     )
 }
 

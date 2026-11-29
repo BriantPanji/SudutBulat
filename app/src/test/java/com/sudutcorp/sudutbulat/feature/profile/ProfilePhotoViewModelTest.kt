@@ -77,7 +77,9 @@ class ProfilePhotoViewModelTest {
                 id = "staff",
                 name = "Dimas",
                 email = "sdb.staff@gmail.com",
-                role = Role.OUTLET
+                role = Role.OUTLET,
+                outletId = "outlet_sudirman",
+                isActive = true
             )
             users["gudang"] = User(
                 id = "gudang",
@@ -102,6 +104,8 @@ class ProfilePhotoViewModelTest {
         assertEquals("staff", initialOutletIdentity.userId)
         assertEquals("D", initialOutletIdentity.initials)
         assertNull(initialOutletIdentity.photoUrl)
+        assertEquals("outlet_sudirman", initialOutletIdentity.outletId)
+        assertTrue(initialOutletIdentity.isActive)
 
         // Multi-word "Budi Santoso" uses 2 initials "BS"
         val warehouseIdentity = resolveProfileIdentity(

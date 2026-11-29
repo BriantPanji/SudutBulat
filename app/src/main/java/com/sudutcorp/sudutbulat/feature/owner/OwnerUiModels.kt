@@ -320,13 +320,49 @@ data class AddOutletFormState(
 data class AddUserFormState(
     val selectedRole: Role = Role.OUTLET,
     val fullName: String = "",
-    val emailOrPhone: String = "",
+    val loginCode: String = "",
+    val isLoginCodeEdited: Boolean = false,
+    val email: String = "",
     val password: String = "",
-    val isPasswordVisible: Boolean = false,
+    val confirmPassword: String = "",
     val selectedOutletId: String = "",
+    val pendingPhotoBytes: ByteArray? = null,
     val isSaving: Boolean = false,
     val errorMessage: String? = null
-)
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AddUserFormState) return false
+        val bytesEqual = (pendingPhotoBytes == null && other.pendingPhotoBytes == null) ||
+            (pendingPhotoBytes != null && other.pendingPhotoBytes != null && pendingPhotoBytes.contentEquals(other.pendingPhotoBytes))
+        return selectedRole == other.selectedRole &&
+            fullName == other.fullName &&
+            loginCode == other.loginCode &&
+            isLoginCodeEdited == other.isLoginCodeEdited &&
+            email == other.email &&
+            password == other.password &&
+            confirmPassword == other.confirmPassword &&
+            selectedOutletId == other.selectedOutletId &&
+            bytesEqual &&
+            isSaving == other.isSaving &&
+            errorMessage == other.errorMessage
+    }
+
+    override fun hashCode(): Int {
+        var result = selectedRole.hashCode()
+        result = 31 * result + fullName.hashCode()
+        result = 31 * result + loginCode.hashCode()
+        result = 31 * result + isLoginCodeEdited.hashCode()
+        result = 31 * result + email.hashCode()
+        result = 31 * result + password.hashCode()
+        result = 31 * result + confirmPassword.hashCode()
+        result = 31 * result + selectedOutletId.hashCode()
+        result = 31 * result + (pendingPhotoBytes?.contentHashCode() ?: 0)
+        result = 31 * result + isSaving.hashCode()
+        result = 31 * result + (errorMessage?.hashCode() ?: 0)
+        return result
+    }
+}
 
 data class AddCatalogItemFormState(
     val editingItemId: String? = null,
@@ -453,10 +489,14 @@ sealed interface OwnerUiEvent {
     data class InitAddUserForm(val preselectedOutletId: String?) : OwnerUiEvent
     data class AddUserRoleSelected(val role: Role) : OwnerUiEvent
     data class AddUserNameChanged(val fullName: String) : OwnerUiEvent
-    data class AddUserEmailChanged(val emailOrPhone: String) : OwnerUiEvent
+    data class AddUserLoginCodeChanged(val loginCode: String) : OwnerUiEvent
+    data class AddUserEmailChanged(val email: String) : OwnerUiEvent
     data class AddUserPasswordChanged(val password: String) : OwnerUiEvent
-    data object ToggleAddUserPasswordVisibility : OwnerUiEvent
+    data class AddUserConfirmPasswordChanged(val confirmPassword: String) : OwnerUiEvent
     data class AddUserOutletSelected(val outletId: String) : OwnerUiEvent
+    data class AddUserPhotoSelected(val jpegBytes: ByteArray) : OwnerUiEvent
+    data object AddUserPhotoRemoved : OwnerUiEvent
+    data class AddUserPhotoError(val message: String) : OwnerUiEvent
     data object SubmitNewUser : OwnerUiEvent
 
     data object MarkAllNotificationsRead : OwnerUiEvent
