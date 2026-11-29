@@ -64,6 +64,14 @@ fun GudangStockScreen(
 ) {
     val focusManager = LocalFocusManager.current
     var showAddSheet by rememberSaveable { mutableStateOf(false) }
+    var detailItemKey by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val selectedDetailItem = remember(detailItemKey, uiState.catalogItems) {
+        val key = detailItemKey ?: return@remember null
+        uiState.catalogItems.firstOrNull { item ->
+            "${if (item.isProduct) "p" else "m"}_${item.id}" == key
+        }
+    }
 
     LaunchedEffect(effects) {
         effects.collect { effect ->
@@ -276,6 +284,10 @@ fun GudangStockScreen(
                 key = { item -> "${if (item.isProduct) "p" else "m"}_${item.id}" },
                 contentType = { item -> if (item.isProduct) "product_card" else "material_card" }
             ) { item ->
+                val itemKey = "${if (item.isProduct) "p" else "m"}_${item.id}"
+                val onCardClick = remember(itemKey) {
+                    { detailItemKey = itemKey }
+                }
                 val onEdit = remember(item) {
                     {
                         onEvent(CatalogUiEvent.StartEditItem(item))
@@ -287,11 +299,27 @@ fun GudangStockScreen(
                 }
                 CatalogItemCard(
                     item = item,
+                    onCardClick = onCardClick,
                     onEditClick = onEdit,
                     onToggleActiveClick = onToggle
                 )
             }
         }
+    }
+
+    if (selectedDetailItem != null) {
+        CatalogDetailBottomSheet(
+            item = selectedDetailItem,
+            onDismiss = { detailItemKey = null },
+            onEditClick = {
+                detailItemKey = null
+                onEvent(CatalogUiEvent.StartEditItem(selectedDetailItem))
+                showAddSheet = true
+            },
+            onToggleActiveClick = {
+                onEvent(CatalogUiEvent.ToggleItemActive(selectedDetailItem))
+            }
+        )
     }
 
     if (showAddSheet) {

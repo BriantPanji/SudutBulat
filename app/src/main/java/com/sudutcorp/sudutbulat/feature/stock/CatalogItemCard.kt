@@ -49,6 +49,7 @@ import com.sudutcorp.sudutbulat.feature.owner.CatalogItemUi
 @Composable
 internal fun CatalogItemCard(
     item: CatalogItemUi,
+    onCardClick: () -> Unit,
     onEditClick: () -> Unit,
     onToggleActiveClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -84,7 +85,7 @@ internal fun CatalogItemCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .clickable(role = Role.Button, onClick = onEditClick),
+            .clickable(role = Role.Button, onClick = onCardClick),
         shape = cardShape,
         colors = CardDefaults.outlinedCardColors(
             containerColor = if (item.isActive) Color.White else SBColor.Grey_100.copy(alpha = 0.45f)
