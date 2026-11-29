@@ -6,18 +6,103 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Legacy login code lookup
-    match /logincode/{username} {
-      allow get: if true;
-      allow list: if false;
-      allow write: if false;
+    function hasUserRoleDoc() {
+      return exists(/databases/$(database)/documents/user_roles/$(request.auth.uid));
     }
 
-    // Users collection: allow single-doc lookup by loginCode before sign-in,
-    // require Firebase Auth for listing and mutations.
-    match /users/{userId} {
+    function hasLegacyUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return hasUserRoleDoc()
+        ? get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data
+        : get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isSignedIn()
+        && (hasUserRoleDoc() || hasLegacyUserDoc())
+        && userProfile().get('is_active', true) == true;
+    }
+
+    function userRole() {
+      return userProfile().get('role', '').upper();
+    }
+
+    function isOwner() {
+      return isActiveUser() && userRole() == 'OWNER';
+    }
+
+    function isWarehouse() {
+      return isActiveUser() && userRole() == 'WAREHOUSE';
+    }
+
+    function isOutlet() {
+      return isActiveUser() && userRole() == 'OUTLET';
+    }
+
+    function isOwnerOrWarehouse() {
+      return isOwner() || isWarehouse();
+    }
+
+    function userOutletId() {
+      return userProfile().get('outlet_id', null);
+    }
+
+    function isSelfUserDoc(userId) {
+      return isActiveUser()
+        && (
+          userId == request.auth.uid
+          || resource.data.get('uid', '') == request.auth.uid
+          || (hasUserRoleDoc() && userProfile().get('user_id', '') == userId)
+        );
+    }
+
+    function hasNoPrivilegedUserFieldChanges() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['role', 'is_active', 'outlet_id', 'uid', 'email']);
+    }
+
+    // Legacy login code lookup: closed
+    match /logincode/{username} {
+      allow read, write: if false;
+    }
+
+    // Minimal pre-auth login_code -> email mapping (no profile data exposed)
+    match /login_codes/{loginCode} {
       allow get: if true;
-      allow list, create, update: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['email'])
+        && request.resource.data.email is string;
+      allow delete: if isOwner();
+    }
+
+    // Role & active-status lookup keyed by Firebase Auth UID (OWNER-managed)
+    match /user_roles/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isOwner());
+      allow list, create, update, delete: if isOwner();
+    }
+
+    // Users collection: requires authentication; privileged fields locked to OWNER
+    match /users/{userId} {
+      allow get: if isSignedIn()
+        && (
+          isActiveUser()
+          || userId == request.auth.uid
+          || resource.data.get('uid', '') == request.auth.uid
+          || resource.data.get('email', '') == request.auth.token.email
+        );
+      allow list: if isSignedIn()
+        && (
+          isActiveUser()
+          || resource.data.email == request.auth.token.email
+          || resource.data.uid == request.auth.uid
+        );
+      allow create: if isOwner();
+      allow update: if isOwner()
+        || (isSelfUserDoc(userId) && hasNoPrivilegedUserFieldChanges());
       allow delete: if false;
     }
 
@@ -28,14 +113,26 @@ service cloud.firestore {
         && (!('photo_url' in data) || data.photo_url == null || data.photo_url is string);
     }
 
-    // Operational collections: require authenticated Firebase Auth session.
     match /outlets/{docId} {
-      allow read, delete: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidOutlet();
+      allow read: if isActiveUser();
+      allow create: if isOwner() && isValidOutlet();
+      allow update: if isValidOutlet()
+        && (
+          isOwner()
+          || (isWarehouse() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['routine_preset']))
+          || (
+            isOutlet()
+            && userOutletId() == docId
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['is_open', 'photo_url', 'total_revenue', 'total_pieces_sold', 'target_percentage'])
+          )
+        );
+      allow delete: if isOwner();
     }
 
     match /material_categories/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isActiveUser();
+      allow create, update, delete: if isOwnerOrWarehouse();
     }
 
     function hasValidPhotoUrl() {
@@ -44,13 +141,15 @@ service cloud.firestore {
     }
 
     match /materials/{docId} {
-      allow read, delete: if isSignedIn();
-      allow create, update: if isSignedIn() && hasValidPhotoUrl();
+      allow read: if isActiveUser();
+      allow create, update: if isOwnerOrWarehouse() && hasValidPhotoUrl();
+      allow delete: if isOwnerOrWarehouse();
     }
 
     match /products/{docId} {
-      allow read, delete: if isSignedIn();
-      allow create, update: if isSignedIn() && hasValidPhotoUrl();
+      allow read: if isActiveUser();
+      allow create, update: if isOwnerOrWarehouse() && hasValidPhotoUrl();
+      allow delete: if isOwnerOrWarehouse();
     }
 
     function isValidDistribution() {
@@ -62,12 +161,23 @@ service cloud.firestore {
     }
 
     match /material_distributions/{docId} {
-      allow read, delete: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidDistribution();
+      allow read: if isActiveUser();
+      allow create: if isValidDistribution()
+        && (
+          isOwnerOrWarehouse()
+          || (isOutlet() && request.resource.data.outlet_id == userOutletId())
+        );
+      allow update: if isValidDistribution()
+        && (
+          isOwnerOrWarehouse()
+          || (isOutlet() && resource.data.outlet_id == userOutletId())
+        );
+      allow delete: if isOwnerOrWarehouse()
+        || (isOutlet() && resource.data.outlet_id == userOutletId() && resource.data.status == 'DRAFT');
     }
 
     match /material_distribution_items/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, create, update, delete: if isActiveUser();
     }
 
     function isOwnerReviewOnlyUpdate() {
@@ -79,28 +189,38 @@ service cloud.firestore {
     }
 
     match /daily_reports/{docId} {
-      allow read, delete: if isSignedIn();
-      allow create: if isSignedIn()
+      allow read: if isActiveUser();
+      allow create: if (
+          isOwner()
+          || (isOutlet() && request.resource.data.outlet_id == userOutletId())
+        )
         && request.resource.data.date >= request.time - duration.value(8, 'd')
         && request.resource.data.date <= request.time + duration.value(1, 'd');
-      allow update: if isSignedIn()
-        && (
-          resource.data.date >= request.time - duration.value(4, 'd')
-          || resource.data.get('review_status', 'PENDING') == 'REJECTED'
-          || isOwnerReviewOnlyUpdate()
+      allow update: if (isOwner() && isOwnerReviewOnlyUpdate())
+        || (
+          isOutlet()
+          && resource.data.outlet_id == userOutletId()
+          && (
+            resource.data.date >= request.time - duration.value(4, 'd')
+            || resource.data.get('review_status', 'PENDING') == 'REJECTED'
+          )
         );
+      allow delete: if isOwner();
     }
 
     match /daily_report_products/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isActiveUser();
+      allow create, update, delete: if isOutlet() || isOwner();
     }
 
     match /daily_report_expenses/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isActiveUser();
+      allow create, update, delete: if isOutlet() || isOwner();
     }
 
     match /daily_report_damaged_materials/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isActiveUser();
+      allow create, update, delete: if isOutlet() || isOwner();
     }
 
     function isValidNotification() {
@@ -112,8 +232,9 @@ service cloud.firestore {
     }
 
     match /notifications/{docId} {
-      allow read, delete: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidNotification();
+      allow read: if isActiveUser();
+      allow create, update: if isActiveUser() && isValidNotification();
+      allow delete: if isOwner();
     }
 
     // Internal migration metadata: Admin SDK only

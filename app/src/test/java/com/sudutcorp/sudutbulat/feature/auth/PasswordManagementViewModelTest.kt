@@ -81,14 +81,17 @@ class PasswordManagementViewModelTest {
         vm.openForgotPasswordSheet()
         assertEquals("sdb.owner@gmail.com", vm.uiState.value.forgotPassword.email)
 
-        // Failure shows error and keeps isEmailSent false
-        fakeAuth.resetError = IllegalStateException("Email tidak terdaftar pada sistem.")
+        // Network/service failure shows error and keeps isEmailSent false
+        fakeAuth.resetError = IllegalStateException("Gagal terhubung ke server. Periksa koneksi internet Anda.")
         vm.submitForgotPassword()
         assertEquals(1, fakeAuth.resetCalls)
         assertFalse(vm.uiState.value.forgotPassword.isEmailSent)
-        assertEquals("Email tidak terdaftar pada sistem.", vm.uiState.value.forgotPassword.errorMessage)
+        assertEquals(
+            "Gagal terhubung ke server. Periksa koneksi internet Anda.",
+            vm.uiState.value.forgotPassword.errorMessage
+        )
 
-        // Success sets isEmailSent true and clears error
+        // Success (including unregistered email swallowed as generic success) sets isEmailSent true
         fakeAuth.resetError = null
         vm.submitForgotPassword()
         assertEquals(2, fakeAuth.resetCalls)
@@ -185,6 +188,15 @@ class PasswordManagementViewModelTest {
         assertEquals(
             "Kata sandi baru tidak boleh sama dengan kata sandi saat ini.",
             samePassword.exceptionOrNull()?.message
+        )
+    }
+
+    @Test
+    fun `AuthRepository verifyActiveSession returns Unauthenticated when no Firebase user is signed in`() = runTest {
+        val repo = AuthRepository()
+        assertEquals(
+            com.sudutcorp.sudutbulat.data.auth.SessionVerificationResult.Unauthenticated,
+            repo.verifyActiveSession()
         )
     }
 }

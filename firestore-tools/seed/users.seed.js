@@ -78,40 +78,71 @@ const data = [
 
 async function syncFirebaseAuthUsers(auth) {
   const shouldSync = String(process.env.SYNC_FIREBASE_AUTH || "true").toLowerCase() === "true";
-  if (!shouldSync || !auth) return;
+  const uidMap = new Map();
+  if (!shouldSync || !auth) {
+    data.forEach((u) => uidMap.set(u.id, u.id));
+    return uidMap;
+  }
 
   const defaultPassword = process.env.DEFAULT_USER_PASSWORD || "password";
   let synced = 0;
 
   for (const user of data) {
     try {
-      await auth.getUserByEmail(user.email);
+      const existing = await auth.getUserByEmail(user.email);
+      uidMap.set(user.id, existing.uid);
       synced++;
     } catch (err) {
       if (err && err.code === "auth/user-not-found") {
         try {
-          await auth.createUser({
+          const created = await auth.createUser({
             uid: user.id,
             email: user.email,
             password: defaultPassword,
             displayName: user.name,
             disabled: !user.is_active,
           });
+          uidMap.set(user.id, created.uid);
           synced++;
         } catch (createErr) {
+          uidMap.set(user.id, user.id);
           console.warn(`  [WARN] Gagal membuat user Firebase Auth (${user.email}): ${createErr.message}`);
         }
+      } else {
+        uidMap.set(user.id, user.id);
       }
     }
   }
 
   console.log(`  [OK] Firebase Auth: ${synced}/${data.length} akun login disinkronkan (default password: "${defaultPassword}").`);
+  return uidMap;
 }
 
 async function seed(db, admin, auth) {
-  const count = await batchUpsert(db, COLLECTION, data);
+  const uidMap = await syncFirebaseAuthUsers(auth);
+
+  const usersWithUid = data.map((user) => ({
+    ...user,
+    uid: uidMap.get(user.id) || user.id,
+  }));
+  const loginCodes = data.map((user) => ({
+    id: user.id.toLowerCase(),
+    email: user.email.trim().toLowerCase(),
+  }));
+  const userRoles = usersWithUid.map((user) => ({
+    id: user.uid,
+    role: user.role,
+    is_active: user.is_active,
+    outlet_id: user.outlet_id ?? null,
+    user_id: user.id,
+  }));
+
+  const count = await batchUpsert(db, COLLECTION, usersWithUid);
+  const codeCount = await batchUpsert(db, COLLECTIONS.LOGIN_CODES, loginCodes, { merge: false });
+  const roleCount = await batchUpsert(db, COLLECTIONS.USER_ROLES, userRoles, { merge: false });
   console.log(`  [OK] ${COLLECTION}: ${count} akun user berhasil di-seed.`);
-  await syncFirebaseAuthUsers(auth);
+  console.log(`  [OK] ${COLLECTIONS.LOGIN_CODES}: ${codeCount} mapping login_code -> email berhasil di-seed.`);
+  console.log(`  [OK] ${COLLECTIONS.USER_ROLES}: ${roleCount} role RBAC berhasil di-seed.`);
   return count;
 }
 

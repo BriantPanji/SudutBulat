@@ -3,7 +3,6 @@ package com.sudutcorp.sudutbulat.feature.stock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.data.model.Material
 import com.sudutcorp.sudutbulat.data.model.MaterialCategory
 import com.sudutcorp.sudutbulat.data.model.Product
@@ -290,7 +289,6 @@ class CatalogViewModel(
                     return
                 }
                 val uploadedUrl = uploadResult.getOrThrow()
-                ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, form.pendingPhotoBytes)
                 uploadedUrl
             }
             form.removeExistingPhoto -> null

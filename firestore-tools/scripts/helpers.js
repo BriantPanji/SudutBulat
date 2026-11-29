@@ -1,5 +1,7 @@
 const COLLECTIONS = {
   USERS: "users",
+  LOGIN_CODES: "login_codes",
+  USER_ROLES: "user_roles",
   OUTLETS: "outlets",
   MATERIAL_CATEGORIES: "material_categories",
   MATERIALS: "materials",

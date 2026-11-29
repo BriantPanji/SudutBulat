@@ -16,6 +16,13 @@ import com.sudutcorp.sudutbulat.data.model.Role
 import com.sudutcorp.sudutbulat.data.remote.FirestoreCollections
 import kotlinx.coroutines.tasks.await
 
+sealed interface SessionVerificationResult {
+    data class Authenticated(val role: Role, val email: String?) : SessionVerificationResult
+    data object Unauthenticated : SessionVerificationResult
+    data class Deactivated(val message: String = "Akun Anda dinonaktifkan. Hubungi Owner.") : SessionVerificationResult
+    data class Failed(val message: String) : SessionVerificationResult
+}
+
 open class AuthRepository(
     firebaseAuth: FirebaseAuth? = null,
     firestore: FirebaseFirestore? = null
@@ -38,20 +45,70 @@ open class AuthRepository(
         private var activeSessionEmail: String? = null
     }
 
-    fun isUserLoggedIn(): Boolean {
+    open fun isUserLoggedIn(): Boolean {
         return auth?.currentUser != null
     }
 
-    fun getCurrentUserEmail(): String? {
+    open fun getCurrentUserEmail(): String? {
         return activeSessionEmail ?: auth?.currentUser?.email
     }
 
-    fun getCurrentUserUid(): String? {
+    open fun getCurrentUserUid(): String? {
         return auth?.currentUser?.uid
     }
 
     fun getInitialRole(): Role {
         return activeSessionRole ?: Role.OWNER
+    }
+
+    /**
+     * Verifies the currently signed-in Firebase Auth session against Firestore `users`
+     * to resolve the authoritative [Role] and ensure `is_active != false`.
+     * Forces logout if the account is missing, invalid, or deactivated.
+     */
+    open suspend fun verifyActiveSession(): SessionVerificationResult {
+        val currentUser = auth?.currentUser ?: return SessionVerificationResult.Unauthenticated
+        val currentDb = db ?: return SessionVerificationResult.Failed(
+            "Layanan database tidak tersedia. Periksa koneksi internet Anda."
+        )
+        val email = currentUser.email?.trim()?.lowercase()
+        val uid = currentUser.uid
+        val usersCol = currentDb.collection(FirestoreCollections.USERS)
+
+        return try {
+            val doc: DocumentSnapshot? = when {
+                !email.isNullOrBlank() -> {
+                    usersCol.whereEqualTo("email", email).limit(1).get().await().documents.firstOrNull()
+                        ?: uid.takeIf { it.isNotBlank() }?.let {
+                            usersCol.whereEqualTo("uid", it).limit(1).get().await().documents.firstOrNull()
+                        }
+                }
+                uid.isNotBlank() -> {
+                    usersCol.whereEqualTo("uid", uid).limit(1).get().await().documents.firstOrNull()
+                }
+                else -> null
+            }
+
+            if (doc == null) {
+                logout()
+                return SessionVerificationResult.Unauthenticated
+            }
+            if (doc.getBoolean("is_active") == false) {
+                logout()
+                return SessionVerificationResult.Deactivated()
+            }
+            val role = doc.toRole()
+            if (role == null) {
+                logout()
+                return SessionVerificationResult.Unauthenticated
+            }
+            val resolvedEmail = doc.getString("email")?.trim()?.lowercase() ?: email
+            activeSessionRole = role
+            activeSessionEmail = resolvedEmail
+            SessionVerificationResult.Authenticated(role = role, email = resolvedEmail)
+        } catch (_: Exception) {
+            SessionVerificationResult.Failed("Gagal memverifikasi sesi akun. Periksa koneksi internet Anda.")
+        }
     }
 
     fun fetchCurrentUserRole(onResult: (Role) -> Unit) {
@@ -156,24 +213,16 @@ open class AuthRepository(
         }
 
         val loginCode = cleanLogin.lowercase()
-        currentDb.collection(FirestoreCollections.USERS)
+        currentDb.collection(FirestoreCollections.LOGIN_CODES)
             .document(loginCode)
             .get()
             .addOnSuccessListener { document ->
-                if (!document.exists()) {
+                val email = document.takeIf { it.exists() }
+                    ?.getString("email")
+                    ?.trim()
+                    ?.lowercase()
+                if (email.isNullOrBlank()) {
                     onError("Email/Kode Login atau password salah.")
-                    return@addOnSuccessListener
-                }
-
-                if (document.getBoolean("is_active") == false) {
-                    onError("Akun Anda dinonaktifkan. Hubungi Owner.")
-                    return@addOnSuccessListener
-                }
-
-                val email = document.getString("email")?.trim()?.lowercase()
-                val resolvedRole = document.toRole()
-                if (email.isNullOrBlank() || resolvedRole == null) {
-                    onError("Data akun tidak valid.")
                     return@addOnSuccessListener
                 }
 
@@ -181,10 +230,19 @@ open class AuthRepository(
                     authInstance = currentAuth,
                     email = email,
                     password = password,
-                    onSuccess = {
-                        activeSessionEmail = email
-                        activeSessionRole = resolvedRole
-                        onSuccess(resolvedRole)
+                    onSuccess = { uid ->
+                        resolveUserAfterEmailLogin(
+                            firestore = currentDb,
+                            authInstance = currentAuth,
+                            email = email,
+                            uid = uid,
+                            onSuccess = { resolvedRole ->
+                                activeSessionEmail = email
+                                activeSessionRole = resolvedRole
+                                onSuccess(resolvedRole)
+                            },
+                            onError = onError
+                        )
                     },
                     onError = onError
                 )
@@ -322,8 +380,8 @@ open class AuthRepository(
         val currentAuth = auth ?: throw IllegalStateException("Layanan autentikasi tidak tersedia.")
         try {
             currentAuth.sendPasswordResetEmail(cleanEmail).await()
-        } catch (e: FirebaseAuthInvalidUserException) {
-            throw IllegalStateException("Email tidak terdaftar pada sistem.", e)
+        } catch (_: FirebaseAuthInvalidUserException) {
+            // Swallow unknown-account errors so the UI always returns a generic response (anti-enumeration).
         } catch (e: FirebaseAuthInvalidCredentialsException) {
             throw IllegalArgumentException("Format alamat email tidak valid.", e)
         } catch (e: FirebaseTooManyRequestsException) {

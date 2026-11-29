@@ -68,6 +68,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.feature.profile.rememberProfilePhotoLauncher
 import com.sudutcorp.sudutbulat.core.components.OutletLocationPickerDialog
@@ -114,19 +116,17 @@ fun AddOutletScreen(
         enableCrop = true
     )
     val activeExistingPhotoUrl = if (form.removeExistingPhoto) null else form.existingPhotoUrl?.trim()?.takeIf { it.isNotBlank() }
-    val hasOutletPhoto = form.pendingPhotoBytes != null || activeExistingPhotoUrl != null
-    val previewPhotoBitmap by produceState<ImageBitmap?>(
-        initialValue = if (form.pendingPhotoBytes == null) ProfileImageProcessor.getCachedBitmap(activeExistingPhotoUrl) else null,
-        key1 = form.pendingPhotoBytes,
-        key2 = activeExistingPhotoUrl
-    ) {
-        value = when {
-            form.pendingPhotoBytes != null -> ProfileImageProcessor.decodeJpegBytes(form.pendingPhotoBytes)
-            activeExistingPhotoUrl != null -> ProfileImageProcessor.getCachedBitmap(activeExistingPhotoUrl)
-                ?: ProfileImageProcessor.decodePhotoUrl(activeExistingPhotoUrl)
-            else -> null
-        }
+    val photoModel = remember(form.pendingPhotoBytes, activeExistingPhotoUrl) {
+        form.pendingPhotoBytes ?: ProfileImageProcessor.toCoilModel(activeExistingPhotoUrl)
     }
+    val hasOutletPhoto = photoModel != null
+    var photoState by remember(photoModel) {
+        mutableStateOf<AsyncImagePainter.State>(
+            if (photoModel != null) AsyncImagePainter.State.Loading(null) else AsyncImagePainter.State.Empty
+        )
+    }
+    val isPhotoLoaded = photoState is AsyncImagePainter.State.Success
+    val isPhotoLoading = photoModel != null && photoState is AsyncImagePainter.State.Loading
     val availableStaff = remember(uiState.users) {
         uiState.users.filter {
             it.isActive && it.role == Role.OUTLET
@@ -211,16 +211,19 @@ fun AddOutletScreen(
                                     .background(SBColor.Primary_100),
                                 contentAlignment = Alignment.Center
                             ) {
+                                if (photoModel != null) {
+                                    AsyncImage(
+                                        model = photoModel,
+                                        contentDescription = "Preview foto outlet",
+                                        contentScale = ContentScale.Crop,
+                                        onState = { photoState = it },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
                                 when {
-                                    previewPhotoBitmap != null -> {
-                                        Image(
-                                            bitmap = previewPhotoBitmap!!,
-                                            contentDescription = "Preview foto outlet",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    hasOutletPhoto -> {
+                                    isPhotoLoaded -> Unit
+                                    isPhotoLoading -> {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(22.dp),
                                             strokeWidth = 2.dp,

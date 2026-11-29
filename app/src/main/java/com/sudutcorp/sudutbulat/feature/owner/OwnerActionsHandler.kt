@@ -2,7 +2,6 @@ package com.sudutcorp.sudutbulat.feature.owner
 
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.GeoPoint
-import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.formatRawTimeToDisplay
 import com.sudutcorp.sudutbulat.core.util.isValidRawTime
 import com.sudutcorp.sudutbulat.core.util.orDefaultMedan
@@ -137,7 +136,6 @@ class OwnerActionsHandler(
         }
 
         val uploadedUrl = uploadResult.getOrThrow()
-        ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, jpegBytes)
 
         outletRepository.updateOutletPhoto(outletId, uploadedUrl)
             .onSuccess {
@@ -343,7 +341,6 @@ class OwnerActionsHandler(
                     return
                 }
                 val uploadedUrl = uploadResult.getOrThrow()
-                ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, form.pendingPhotoBytes)
                 uploadedUrl
             }
             form.removeExistingPhoto -> null
@@ -489,7 +486,6 @@ class OwnerActionsHandler(
                 return
             }
             val url = uploadResult.getOrThrow()
-            ProfileImageProcessor.cacheJpegForUrl(url, form.pendingPhotoBytes)
             url
         } else {
             null

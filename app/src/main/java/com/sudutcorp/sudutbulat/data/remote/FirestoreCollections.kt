@@ -5,6 +5,8 @@ package com.sudutcorp.sudutbulat.data.remote
  */
 object FirestoreCollections {
     const val USERS = "users"
+    const val LOGIN_CODES = "login_codes"
+    const val USER_ROLES = "user_roles"
     const val OUTLETS = "outlets"
     const val MATERIAL_CATEGORIES = "material_categories"
     const val MATERIALS = "materials"

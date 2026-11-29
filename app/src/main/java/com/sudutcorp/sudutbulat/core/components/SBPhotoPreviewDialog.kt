@@ -20,8 +20,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,11 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 
 /**
- * Fullscreen 1:1 photo preview dialog backed by [ProfileImageProcessor]'s in-memory LruCache
- * and off-main-thread decoder.
+ * Fullscreen 1:1 photo preview dialog backed by Coil [AsyncImage] (or an optional pre-decoded [ImageBitmap]).
  */
 @Composable
 fun SBPhotoPreviewDialog(
@@ -47,29 +49,12 @@ fun SBPhotoPreviewDialog(
     title: String? = null,
     bitmap: ImageBitmap? = null
 ) {
-    val cleanUrl = photoUrl.trim()
-    if (cleanUrl.isBlank() && bitmap == null) return
+    val model = remember(photoUrl) { ProfileImageProcessor.toCoilModel(photoUrl) }
+    if (model == null && bitmap == null) return
 
-    val cachedBitmap = bitmap ?: ProfileImageProcessor.getCachedBitmap(cleanUrl)
-    val loadState by produceState<Pair<Boolean, ImageBitmap?>>(
-        initialValue = (cachedBitmap == null) to cachedBitmap,
-        key1 = cleanUrl,
-        key2 = bitmap
-    ) {
-        if (bitmap != null) {
-            value = false to bitmap
-        } else {
-            val existing = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-            if (existing != null) {
-                value = false to existing
-            } else {
-                value = true to null
-                val decoded = ProfileImageProcessor.decodePhotoUrl(cleanUrl)
-                value = false to decoded
-            }
-        }
+    var imageState by remember(model) {
+        mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Loading(null))
     }
-    val (isLoading, resolvedBitmap) = loadState
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -118,28 +103,38 @@ fun SBPhotoPreviewDialog(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        when {
-                            resolvedBitmap != null -> {
-                                Image(
-                                    bitmap = resolvedBitmap,
-                                    contentDescription = contentDescription,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            isLoading -> {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(32.dp),
-                                    strokeWidth = 2.5.dp,
-                                    color = Color.White
-                                )
-                            }
-                            else -> {
-                                Text(
-                                    text = "Gagal memuat foto",
-                                    fontSize = 13.sp,
-                                    color = Color.White.copy(alpha = 0.75f)
-                                )
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = contentDescription,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            AsyncImage(
+                                model = model,
+                                contentDescription = contentDescription,
+                                contentScale = ContentScale.Crop,
+                                onState = { imageState = it },
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            when (imageState) {
+                                is AsyncImagePainter.State.Loading -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(32.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = Color.White
+                                    )
+                                }
+                                is AsyncImagePainter.State.Error -> {
+                                    Text(
+                                        text = "Gagal memuat foto",
+                                        fontSize = 13.sp,
+                                        color = Color.White.copy(alpha = 0.75f)
+                                    )
+                                }
+                                else -> Unit
                             }
                         }
                     }

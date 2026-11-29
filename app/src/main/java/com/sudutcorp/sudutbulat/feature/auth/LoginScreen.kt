@@ -84,12 +84,18 @@ private val HeaderMinHeight = 64.dp
 fun LoginScreen(
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = viewModel(),
+    initialBannerError: String? = null,
     onLoginSuccess: (Role) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val effectiveUiState = if (uiState.errorMessage.isNullOrBlank() && !initialBannerError.isNullOrBlank()) {
+        uiState.copy(errorMessage = initialBannerError)
+    } else {
+        uiState
+    }
 
     LoginContent(
-        uiState = uiState,
+        uiState = effectiveUiState,
         onLoginChange = viewModel::onLoginChanged,
         onPasswordChange = viewModel::onPasswordChanged,
         onSubmit = { viewModel.login(onSuccess = onLoginSuccess) },
@@ -603,7 +609,7 @@ private fun ForgotPasswordBottomSheet(
                     }
 
                     Text(
-                        text = "Tautan reset terkirim",
+                        text = "Permintaan terkirim",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = SBColor.Grey_700,
@@ -611,7 +617,7 @@ private fun ForgotPasswordBottomSheet(
                     )
 
                     Text(
-                        text = "Kami telah mengirimkan tautan untuk mengatur ulang kata sandi ke ${state.email}. Periksa kotak masuk atau folder spam Anda.",
+                        text = "Jika email ${state.email} terdaftar, tautan reset telah dikirim. Periksa kotak masuk atau folder spam Anda.",
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
                         color = SBColor.Grey_500,

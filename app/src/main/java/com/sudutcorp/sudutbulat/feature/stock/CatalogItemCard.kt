@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
 import com.sudutcorp.sudutbulat.feature.owner.CatalogItemUi
@@ -55,25 +57,14 @@ internal fun CatalogItemCard(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val cleanUrl = item.photoUrl?.trim()?.takeIf { it.isNotBlank() }
-    val cachedBitmap = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-    val loadState by produceState<Pair<Boolean, ImageBitmap?>>(
-        initialValue = (cleanUrl != null && cachedBitmap == null) to cachedBitmap,
-        key1 = cleanUrl
-    ) {
-        if (cleanUrl == null) {
-            value = false to null
-        } else {
-            val existing = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-            if (existing != null) {
-                value = false to existing
-            } else {
-                value = true to null
-                value = false to ProfileImageProcessor.decodePhotoUrl(cleanUrl)
-            }
-        }
+    val model = remember(item.photoUrl) { ProfileImageProcessor.toCoilModel(item.photoUrl) }
+    var imageState by remember(model) {
+        mutableStateOf<AsyncImagePainter.State>(
+            if (model != null) AsyncImagePainter.State.Loading(null) else AsyncImagePainter.State.Empty
+        )
     }
-    val (isLoadingPhoto, bitmap) = loadState
+    val isLoaded = imageState is AsyncImagePainter.State.Success
+    val isLoadingPhoto = model != null && imageState is AsyncImagePainter.State.Loading
     val fallbackBg = if (item.category.equals("Tahu", ignoreCase = true)) {
         SBColor.Secondary_100
     } else {
@@ -97,18 +88,21 @@ internal fun CatalogItemCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .background(if (bitmap != null) SBColor.Grey_100 else fallbackBg),
+                    .background(if (isLoaded) SBColor.Grey_100 else fallbackBg),
                 contentAlignment = Alignment.Center
             ) {
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = item.name,
+                        contentScale = ContentScale.Crop,
+                        onState = { imageState = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
                 when {
-                    bitmap != null -> {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = item.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    isLoaded -> Unit
                     isLoadingPhoto -> {
                         CircularProgressIndicator(
                             modifier = Modifier.size(24.dp),

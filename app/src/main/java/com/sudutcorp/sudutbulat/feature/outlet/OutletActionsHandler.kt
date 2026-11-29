@@ -1,7 +1,6 @@
 package com.sudutcorp.sudutbulat.feature.outlet
 
 import com.google.firebase.Timestamp
-import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.model.AppNotification
@@ -96,7 +95,6 @@ internal class OutletActionsHandler(
         }
 
         val uploadedUrl = uploadResult.getOrThrow()
-        ProfileImageProcessor.cacheJpegForUrl(uploadedUrl, jpegBytes)
 
         outletRepository.updateOutletPhoto(outlet.id, uploadedUrl)
             .onSuccess {
@@ -189,7 +187,6 @@ internal class OutletActionsHandler(
                 return
             }
             val secureUrl = uploadResult.getOrThrow()
-            ProfileImageProcessor.cacheJpegForUrl(secureUrl, photoBytes)
             secureUrl
         } else {
             null

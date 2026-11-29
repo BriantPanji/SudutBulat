@@ -21,6 +21,25 @@ open class UserRemoteDataSource(
     private val usersCollection
         get() = db?.collection(FirestoreCollections.USERS)
 
+    private val loginCodesCollection
+        get() = db?.collection(FirestoreCollections.LOGIN_CODES)
+
+    private val userRolesCollection
+        get() = db?.collection(FirestoreCollections.USER_ROLES)
+
+    private suspend fun resolveAuthUid(userId: String): String {
+        val col = usersCollection ?: return userId
+        val snapshot = runCatching { col.document(userId).get().await() }.getOrNull()
+        return snapshot?.getString("uid")?.takeIf { it.isNotBlank() } ?: userId
+    }
+
+    private fun User.toUserRoleMap(): Map<String, Any?> = mapOf(
+        "role" to role.firestoreValue,
+        "is_active" to isActive,
+        "outlet_id" to outletId,
+        "user_id" to id
+    )
+
     open suspend fun getUserById(userId: String): Result<User?> = runCatching {
         val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val snapshot = col.document(userId).get().await()
@@ -84,32 +103,64 @@ open class UserRemoteDataSource(
     }
 
     open suspend fun saveUser(user: User): Result<Unit> = runCatching {
+        val firestore = db ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val loginCodes = loginCodesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val userRoles = userRolesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val docRef = if (user.id.isNotBlank()) col.document(user.id) else col.document()
         val dataToSave = if (user.id.isBlank()) user.copy(id = docRef.id) else user
-        docRef.set(dataToSave.toFirestoreMap()).await()
+        val batch = firestore.batch()
+        batch.set(docRef, dataToSave.toFirestoreMap())
+        val cleanEmail = dataToSave.email.trim().lowercase()
+        if (cleanEmail.isNotBlank()) {
+            batch.set(loginCodes.document(dataToSave.id.lowercase()), mapOf("email" to cleanEmail))
+        }
+        batch.set(userRoles.document(dataToSave.uid), dataToSave.toUserRoleMap())
+        batch.commit().await()
     }
 
     open suspend fun updateUser(user: User): Result<Unit> = runCatching {
+        val firestore = db ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val loginCodes = loginCodesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val userRoles = userRolesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         require(user.id.isNotBlank()) { "User ID tidak boleh kosong saat memperbarui data." }
-        col.document(user.id).set(user.toFirestoreMap()).await()
+        val batch = firestore.batch()
+        batch.set(col.document(user.id), user.toFirestoreMap())
+        val cleanEmail = user.email.trim().lowercase()
+        if (cleanEmail.isNotBlank()) {
+            batch.set(loginCodes.document(user.id.lowercase()), mapOf("email" to cleanEmail))
+        }
+        batch.set(userRoles.document(user.uid), user.toUserRoleMap())
+        batch.commit().await()
     }
 
     open suspend fun setUserActive(userId: String, isActive: Boolean): Result<Unit> = runCatching {
+        val firestore = db ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
-        col.document(userId).update("is_active", isActive).await()
+        val userRoles = userRolesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val authUid = resolveAuthUid(userId)
+        val batch = firestore.batch()
+        batch.update(col.document(userId), "is_active", isActive)
+        batch.set(userRoles.document(authUid), mapOf("is_active" to isActive, "user_id" to userId), SetOptions.merge())
+        batch.commit().await()
     }
 
     open suspend fun assignUsersToOutlet(userIds: List<String>, outletId: String): Result<Unit> = runCatching {
         if (userIds.isEmpty()) return@runCatching
         val firestore = db ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val userRoles = userRolesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val validIds = userIds.filter { it.isNotBlank() }
+        val authUids = validIds.associateWith { resolveAuthUid(it) }
         val batch = firestore.batch()
-        userIds.forEach { uid ->
-            if (uid.isNotBlank()) {
-                batch.update(col.document(uid), "outlet_id", outletId)
-            }
+        validIds.forEach { userId ->
+            batch.update(col.document(userId), "outlet_id", outletId)
+            batch.set(
+                userRoles.document(authUids.getValue(userId)),
+                mapOf("outlet_id" to outletId, "user_id" to userId),
+                SetOptions.merge()
+            )
         }
         batch.commit().await()
     }
@@ -122,19 +173,43 @@ open class UserRemoteDataSource(
         if (addUserIds.isEmpty() && removeUserIds.isEmpty()) return@runCatching
         val firestore = db ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val userRoles = userRolesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val validAdds = addUserIds.filter { it.isNotBlank() }
+        val validRemoves = removeUserIds.filter { it.isNotBlank() }
+        val authUids = (validAdds + validRemoves).distinct().associateWith { resolveAuthUid(it) }
         val batch = firestore.batch()
-        addUserIds.forEach { uid ->
-            if (uid.isNotBlank()) batch.update(col.document(uid), "outlet_id", outletId)
+        validAdds.forEach { userId ->
+            batch.update(col.document(userId), "outlet_id", outletId)
+            batch.set(
+                userRoles.document(authUids.getValue(userId)),
+                mapOf("outlet_id" to outletId, "user_id" to userId),
+                SetOptions.merge()
+            )
         }
-        removeUserIds.forEach { uid ->
-            if (uid.isNotBlank()) batch.update(col.document(uid), "outlet_id", null)
+        validRemoves.forEach { userId ->
+            batch.update(col.document(userId), "outlet_id", null)
+            batch.set(
+                userRoles.document(authUids.getValue(userId)),
+                mapOf("outlet_id" to null, "user_id" to userId),
+                SetOptions.merge()
+            )
         }
         batch.commit().await()
     }
 
     open suspend fun setUserOutlet(userId: String, outletId: String?): Result<Unit> = runCatching {
+        val firestore = db ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
-        col.document(userId).update("outlet_id", outletId).await()
+        val userRoles = userRolesCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val authUid = resolveAuthUid(userId)
+        val batch = firestore.batch()
+        batch.update(col.document(userId), "outlet_id", outletId)
+        batch.set(
+            userRoles.document(authUid),
+            mapOf("outlet_id" to outletId, "user_id" to userId),
+            SetOptions.merge()
+        )
+        batch.commit().await()
     }
 
     open suspend fun updateUserPhoto(userId: String, photoUrl: String?): Result<Unit> = runCatching {

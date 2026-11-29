@@ -9,14 +9,19 @@ import com.google.firebase.FirebaseApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        installSplashScreen()
+        var isSessionResolved = false
+        splashScreen.setKeepOnScreenCondition { !isSessionResolved }
+
         FirebaseApp.initializeApp(this)
-        enableEdgeToEdge()
 
         setContent {
-            SudutBulatApp()
+            SudutBulatApp(
+                onSessionResolved = { isSessionResolved = true }
+            )
         }
     }
 }

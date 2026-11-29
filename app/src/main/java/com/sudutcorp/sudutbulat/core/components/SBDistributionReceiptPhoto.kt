@@ -1,7 +1,6 @@
 package com.sudutcorp.sudutbulat.core.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,25 +20,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 
 /**
- * Displays a 1:1 distribution receipt photo loaded off the main thread from Cloudinary
- * (with in-memory LruCache via [ProfileImageProcessor]) and supports tap-to-zoom preview.
+ * Displays a 1:1 distribution receipt photo loaded via Coil [AsyncImage]
+ * with automatic target-size downsampling, disk/memory caching, and tap-to-zoom preview.
  */
 @Composable
 fun SBDistributionReceiptPhotoCard(
@@ -48,24 +48,13 @@ fun SBDistributionReceiptPhotoCard(
     title: String = "Foto bukti penerimaan"
 ) {
     val cleanUrl = photoUrl.trim()
-    if (cleanUrl.isBlank()) return
+    val model = remember(cleanUrl) { ProfileImageProcessor.toCoilModel(cleanUrl) } ?: return
 
     var isPreviewOpen by rememberSaveable(cleanUrl) { mutableStateOf(false) }
-    val cachedBitmap = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-    val loadState by produceState<Pair<Boolean, ImageBitmap?>>(
-        initialValue = (cachedBitmap == null) to cachedBitmap,
-        key1 = cleanUrl
-    ) {
-        val existing = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-        if (existing != null) {
-            value = false to existing
-        } else {
-            value = true to null
-            val decoded = ProfileImageProcessor.decodePhotoUrl(cleanUrl)
-            value = false to decoded
-        }
+    var imageState by remember(model) {
+        mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Loading(null))
     }
-    val (isLoading, bitmap) = loadState
+    val isLoaded = imageState is AsyncImagePainter.State.Success
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -82,7 +71,7 @@ fun SBDistributionReceiptPhotoCard(
                 fontWeight = FontWeight.Bold,
                 color = SBColor.Grey_700
             )
-            if (bitmap != null) {
+            if (isLoaded) {
                 Text(
                     text = "Ketuk untuk perbesar",
                     fontSize = 11.sp,
@@ -104,7 +93,7 @@ fun SBDistributionReceiptPhotoCard(
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(14.dp))
                     .then(
-                        if (bitmap != null) {
+                        if (isLoaded) {
                             Modifier.clickable { isPreviewOpen = true }
                         } else {
                             Modifier
@@ -112,23 +101,23 @@ fun SBDistributionReceiptPhotoCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                when {
-                    bitmap != null -> {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    isLoading -> {
+                AsyncImage(
+                    model = model,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    onState = { imageState = it },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                when (imageState) {
+                    is AsyncImagePainter.State.Loading -> {
                         CircularProgressIndicator(
                             modifier = Modifier.size(28.dp),
                             strokeWidth = 2.5.dp,
                             color = SBColor.Primary_550
                         )
                     }
-                    else -> {
+                    is AsyncImagePainter.State.Error -> {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -147,17 +136,17 @@ fun SBDistributionReceiptPhotoCard(
                             )
                         }
                     }
+                    else -> Unit
                 }
             }
         }
     }
 
-    if (isPreviewOpen && bitmap != null) {
+    if (isPreviewOpen && isLoaded) {
         SBPhotoPreviewDialog(
             photoUrl = cleanUrl,
             contentDescription = title,
-            onDismiss = { isPreviewOpen = false },
-            bitmap = bitmap
+            onDismiss = { isPreviewOpen = false }
         )
     }
 }

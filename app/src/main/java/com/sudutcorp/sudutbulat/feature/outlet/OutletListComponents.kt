@@ -29,7 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.components.SBAvatar
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.data.model.Role as UserRole
@@ -64,25 +68,14 @@ fun OutletPhotoThumbnail(
     showCameraBadge: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
-    val cleanUrl = photoUrl?.trim()?.takeIf { it.isNotBlank() }
-    val cachedBitmap = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-    val loadState by produceState<Pair<Boolean, ImageBitmap?>>(
-        initialValue = (cleanUrl != null && cachedBitmap == null) to cachedBitmap,
-        key1 = cleanUrl
-    ) {
-        if (cleanUrl == null) {
-            value = false to null
-        } else {
-            val existing = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-            if (existing != null) {
-                value = false to existing
-            } else {
-                value = true to null
-                value = false to ProfileImageProcessor.decodePhotoUrl(cleanUrl)
-            }
-        }
+    val model = remember(photoUrl) { ProfileImageProcessor.toCoilModel(photoUrl) }
+    var imageState by remember(model) {
+        mutableStateOf<AsyncImagePainter.State>(
+            if (model != null) AsyncImagePainter.State.Loading(null) else AsyncImagePainter.State.Empty
+        )
     }
-    val (isDecoding, bitmap) = loadState
+    val isLoaded = imageState is AsyncImagePainter.State.Success
+    val isDecoding = model != null && imageState is AsyncImagePainter.State.Loading
     val shape = RoundedCornerShape(cornerRadius)
 
     Box(
@@ -96,18 +89,21 @@ fun OutletPhotoThumbnail(
                     if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
                 ),
             shape = shape,
-            color = if (bitmap != null) SBColor.Grey_100 else SBColor.Primary_100
+            color = if (isLoaded) SBColor.Grey_100 else SBColor.Primary_100
         ) {
             Box(contentAlignment = Alignment.Center) {
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = contentDescription,
+                        contentScale = ContentScale.Crop,
+                        onState = { imageState = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
                 when {
-                    bitmap != null -> {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = contentDescription,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    isLoaded -> Unit
                     isDecoding -> {
                         CircularProgressIndicator(
                             modifier = Modifier.size((size * 0.42f).coerceIn(16.dp, 24.dp)),
@@ -170,25 +166,14 @@ internal fun OutletGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cleanUrl = outlet.photoUrl?.trim()?.takeIf { it.isNotBlank() }
-    val cachedBitmap = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-    val loadState by produceState<Pair<Boolean, ImageBitmap?>>(
-        initialValue = (cleanUrl != null && cachedBitmap == null) to cachedBitmap,
-        key1 = cleanUrl
-    ) {
-        if (cleanUrl == null) {
-            value = false to null
-        } else {
-            val existing = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-            if (existing != null) {
-                value = false to existing
-            } else {
-                value = true to null
-                value = false to ProfileImageProcessor.decodePhotoUrl(cleanUrl)
-            }
-        }
+    val model = remember(outlet.photoUrl) { ProfileImageProcessor.toCoilModel(outlet.photoUrl) }
+    var imageState by remember(model) {
+        mutableStateOf<AsyncImagePainter.State>(
+            if (model != null) AsyncImagePainter.State.Loading(null) else AsyncImagePainter.State.Empty
+        )
     }
-    val (isLoadingPhoto, bitmap) = loadState
+    val isLoaded = imageState is AsyncImagePainter.State.Success
+    val isLoadingPhoto = model != null && imageState is AsyncImagePainter.State.Loading
     val cardShape = RoundedCornerShape(16.dp)
     val badgeText = when {
         !outlet.isActive -> "Nonaktif"
@@ -227,18 +212,21 @@ internal fun OutletGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .background(if (bitmap != null) SBColor.Grey_100 else SBColor.Primary_100),
+                    .background(if (isLoaded) SBColor.Grey_100 else SBColor.Primary_100),
                 contentAlignment = Alignment.Center
             ) {
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = outlet.displayName,
+                        contentScale = ContentScale.Crop,
+                        onState = { imageState = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
                 when {
-                    bitmap != null -> {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = outlet.displayName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    isLoaded -> Unit
                     isLoadingPhoto -> {
                         CircularProgressIndicator(
                             modifier = Modifier.size(24.dp),

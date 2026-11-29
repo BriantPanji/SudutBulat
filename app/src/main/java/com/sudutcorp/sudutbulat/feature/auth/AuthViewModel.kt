@@ -34,18 +34,8 @@ class AuthViewModel(
     private val repository: AuthRepository = AuthRepository()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        AuthUiState(userRole = repository.getInitialRole())
-    )
+    private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
-
-    init {
-        if (repository.isUserLoggedIn()) {
-            repository.fetchCurrentUserRole { role ->
-                _uiState.update { it.copy(userRole = role) }
-            }
-        }
-    }
 
     fun onLoginChanged(value: String) {
         _uiState.update { it.copy(loginInput = value, errorMessage = null) }

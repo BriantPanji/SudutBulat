@@ -7,7 +7,6 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
-import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
@@ -15,8 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -45,10 +42,6 @@ object ProfileImageProcessor {
     private const val MAX_DECODE_DIMENSION_PX = 1024
     private const val JPEG_QUALITY = 85
     private const val CAMERA_CACHE_DIR = "camera_captures"
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 15_000
-
-    private val bitmapCache = object : LruCache<String, ImageBitmap>(64) {}
 
     /**
      * Creates a temporary [Uri] inside `cacheDir/camera_captures/` exposed via [FileProvider]
@@ -207,68 +200,18 @@ object ProfileImageProcessor {
         }.getOrNull()
     }
 
-    fun cacheJpegForUrl(photoUrl: String, jpegBytes: ByteArray) {
-        if (photoUrl.isBlank() || jpegBytes.isEmpty()) return
-        runCatching {
-            val bitmap = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
-            if (bitmap != null) {
-                bitmapCache.put(photoUrl, bitmap.asImageBitmap())
-            }
-        }
-    }
-
-    fun getCachedBitmap(photoUrl: String?): ImageBitmap? {
-        if (photoUrl.isNullOrBlank()) return null
-        return bitmapCache.get(photoUrl)
-    }
-
     /**
-     * Loads an HTTPS/HTTP Cloudinary URL (or legacy `data:image/...;base64,...` string) into an
-     * [ImageBitmap] on [Dispatchers.IO] and caches it in [bitmapCache].
+     * Converts a remote photo URL (or legacy `data:image/...;base64,...` URI) into a model
+     * consumable by Coil's [coil3.compose.AsyncImage].
      */
-    suspend fun decodePhotoUrl(photoUrl: String?): ImageBitmap? {
+    fun toCoilModel(photoUrl: String?): Any? {
         val clean = photoUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
-        bitmapCache.get(clean)?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                val bitmap = when {
-                    clean.startsWith("http://", ignoreCase = true) ||
-                        clean.startsWith("https://", ignoreCase = true) -> {
-                        downloadBitmapFromUrl(clean)
-                    }
-                    clean.startsWith("data:image", ignoreCase = true) -> {
-                        val payload = clean.substringAfter("base64,", "")
-                        if (payload.isBlank()) null else {
-                            val bytes = Base64.decode(payload, Base64.DEFAULT)
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        }
-                    }
-                    else -> null
-                } ?: return@runCatching null
-
-                bitmap.asImageBitmap().also { img ->
-                    bitmapCache.put(clean, img)
-                }
-            }.getOrNull()
+        if (clean.startsWith("data:image", ignoreCase = true)) {
+            val payload = clean.substringAfter("base64,", "")
+            if (payload.isBlank()) return null
+            return runCatching { Base64.decode(payload, Base64.DEFAULT) }.getOrNull()
         }
-    }
-
-    private fun downloadBitmapFromUrl(urlString: String): Bitmap? {
-        val connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            instanceFollowRedirects = true
-        }
-        return try {
-            if (connection.responseCode !in 200..299) return null
-            connection.inputStream.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            }
-        } finally {
-            connection.disconnect()
-        }
+        return clean
     }
 
     internal fun calculateInSampleSize(width: Int, height: Int, maxDimension: Int): Int {

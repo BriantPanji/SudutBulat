@@ -9,13 +9,15 @@ import com.sudutcorp.sudutbulat.core.ui.theme.SudutBulatTheme
 import com.sudutcorp.sudutbulat.navigation.AppNavigation
 
 @Composable
-fun SudutBulatApp() {
+fun SudutBulatApp(
+    onSessionResolved: () -> Unit = {}
+) {
     SudutBulatTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            AppNavigation()
+            AppNavigation(onSessionResolved = onSessionResolved)
         }
     }
 }

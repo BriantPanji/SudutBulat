@@ -3,7 +3,6 @@ package com.sudutcorp.sudutbulat.feature.profile
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.buildInitials
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.model.Role
@@ -315,7 +314,6 @@ class ProfileViewModel(
             }
 
             val secureUrl = uploadResult.getOrThrow()
-            ProfileImageProcessor.cacheJpegForUrl(secureUrl, jpegBytes)
 
             userRepository.updateUserPhoto(targetId, secureUrl)
                 .onSuccess {

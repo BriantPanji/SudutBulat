@@ -199,6 +199,10 @@ class ProfilePhotoViewModelTest {
         assertEquals(1, ProfileImageProcessor.calculateInSampleSize(512, 512, 1024))
         assertEquals(2, ProfileImageProcessor.calculateInSampleSize(2400, 1800, 1024))
         assertEquals(4, ProfileImageProcessor.calculateInSampleSize(4096, 3072, 1024))
+
+        assertEquals(cloudinaryUrl, ProfileImageProcessor.toCoilModel("  $cloudinaryUrl  "))
+        assertNull(ProfileImageProcessor.toCoilModel("   "))
+        assertNull(ProfileImageProcessor.toCoilModel(null))
     }
 
     @Test

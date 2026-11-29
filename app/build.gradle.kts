@@ -67,4 +67,6 @@ dependencies {
     implementation("com.cloudinary:cloudinary-android:3.1.2")
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.maplibre.android.sdk)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 }

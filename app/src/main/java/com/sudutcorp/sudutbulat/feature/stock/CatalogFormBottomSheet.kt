@@ -39,8 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +63,8 @@ import com.sudutcorp.sudutbulat.core.components.SBInlineAlert
 import com.sudutcorp.sudutbulat.core.components.SBLabeledTextField
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.ThousandSeparatorVisualTransformation
 import com.sudutcorp.sudutbulat.data.model.MaterialCategory
@@ -92,20 +95,10 @@ internal fun CatalogFormBottomSheet(
     )
 
     val activeExistingUrl = if (form.removeExistingPhoto) null else form.existingPhotoUrl?.trim()?.takeIf { it.isNotBlank() }
-    val hasPhoto = form.pendingPhotoBytes != null || activeExistingUrl != null
-
-    val previewBitmap by produceState<ImageBitmap?>(
-        initialValue = if (form.pendingPhotoBytes == null) ProfileImageProcessor.getCachedBitmap(activeExistingUrl) else null,
-        key1 = form.pendingPhotoBytes,
-        key2 = activeExistingUrl
-    ) {
-        value = when {
-            form.pendingPhotoBytes != null -> ProfileImageProcessor.decodeJpegBytes(form.pendingPhotoBytes)
-            activeExistingUrl != null -> ProfileImageProcessor.getCachedBitmap(activeExistingUrl)
-                ?: ProfileImageProcessor.decodePhotoUrl(activeExistingUrl)
-            else -> null
-        }
+    val photoModel = remember(form.pendingPhotoBytes, activeExistingUrl) {
+        form.pendingPhotoBytes ?: ProfileImageProcessor.toCoilModel(activeExistingUrl)
     }
+    val hasPhoto = photoModel != null
 
     ModalBottomSheet(
         onDismissRequest = { if (!form.isSaving) onDismiss() },
@@ -188,7 +181,7 @@ internal fun CatalogFormBottomSheet(
 
                 CatalogPhotoPickerSection(
                     isProduct = form.isProduct,
-                    previewBitmap = previewBitmap,
+                    photoModel = photoModel,
                     hasPhoto = hasPhoto,
                     enabled = !form.isSaving,
                     onPickGalleryClick = {
@@ -410,7 +403,7 @@ internal fun CatalogFormBottomSheet(
 @Composable
 private fun CatalogPhotoPickerSection(
     isProduct: Boolean,
-    previewBitmap: ImageBitmap?,
+    photoModel: Any?,
     hasPhoto: Boolean,
     enabled: Boolean,
     onPickGalleryClick: () -> Unit,
@@ -418,6 +411,13 @@ private fun CatalogPhotoPickerSection(
     onRemovePhotoClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var imageState by remember(photoModel) {
+        mutableStateOf<AsyncImagePainter.State>(
+            if (photoModel != null) AsyncImagePainter.State.Loading(null) else AsyncImagePainter.State.Empty
+        )
+    }
+    val isLoaded = imageState is AsyncImagePainter.State.Success
+    val isLoading = photoModel != null && imageState is AsyncImagePainter.State.Loading
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -453,16 +453,19 @@ private fun CatalogPhotoPickerSection(
                             .background(if (isProduct) SBColor.Primary_100 else SBColor.Secondary_100),
                         contentAlignment = Alignment.Center
                     ) {
+                        if (photoModel != null) {
+                            AsyncImage(
+                                model = photoModel,
+                                contentDescription = "Preview foto barang",
+                                contentScale = ContentScale.Crop,
+                                onState = { imageState = it },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
                         when {
-                            previewBitmap != null -> {
-                                Image(
-                                    bitmap = previewBitmap,
-                                    contentDescription = "Preview foto barang",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            hasPhoto -> {
+                            isLoaded -> Unit
+                            isLoading -> {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(22.dp),
                                     strokeWidth = 2.dp,

@@ -38,7 +38,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +57,8 @@ import com.sudutcorp.sudutbulat.core.components.SBKeyValueRow
 import com.sudutcorp.sudutbulat.core.components.SBPhotoPreviewDialog
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
 import com.sudutcorp.sudutbulat.data.model.ProductSaleType
@@ -72,26 +74,16 @@ internal fun CatalogDetailBottomSheet(
     modifier: Modifier = Modifier
 ) {
     val cleanUrl = item.photoUrl?.trim()?.takeIf { it.isNotBlank() }
+    val model = remember(cleanUrl) { ProfileImageProcessor.toCoilModel(cleanUrl) }
     var isPhotoPreviewOpen by rememberSaveable(cleanUrl) { mutableStateOf(false) }
 
-    val cachedBitmap = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-    val loadState by produceState<Pair<Boolean, ImageBitmap?>>(
-        initialValue = (cleanUrl != null && cachedBitmap == null) to cachedBitmap,
-        key1 = cleanUrl
-    ) {
-        if (cleanUrl == null) {
-            value = false to null
-        } else {
-            val existing = ProfileImageProcessor.getCachedBitmap(cleanUrl)
-            if (existing != null) {
-                value = false to existing
-            } else {
-                value = true to null
-                value = false to ProfileImageProcessor.decodePhotoUrl(cleanUrl)
-            }
-        }
+    var imageState by remember(model) {
+        mutableStateOf<AsyncImagePainter.State>(
+            if (model != null) AsyncImagePainter.State.Loading(null) else AsyncImagePainter.State.Empty
+        )
     }
-    val (isLoadingPhoto, bitmap) = loadState
+    val isLoaded = imageState is AsyncImagePainter.State.Success
+    val isLoadingPhoto = model != null && imageState is AsyncImagePainter.State.Loading
 
     val fallbackBg = if (item.category.equals("Tahu", ignoreCase = true)) {
         SBColor.Secondary_100
@@ -170,9 +162,9 @@ internal fun CatalogDetailBottomSheet(
                         .heightIn(max = 220.dp)
                         .aspectRatio(1.35f)
                         .clip(mediaShape)
-                        .background(if (bitmap != null) SBColor.Grey_100 else fallbackBg)
+                        .background(if (isLoaded) SBColor.Grey_100 else fallbackBg)
                         .then(
-                            if (bitmap != null) {
+                            if (isLoaded) {
                                 Modifier.clickable(role = Role.Button) { isPhotoPreviewOpen = true }
                             } else {
                                 Modifier
@@ -180,15 +172,18 @@ internal fun CatalogDetailBottomSheet(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
+                    if (model != null) {
+                        AsyncImage(
+                            model = model,
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Crop,
+                            onState = { imageState = it },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
                     when {
-                        bitmap != null -> {
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = item.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                        isLoaded -> Unit
                         isLoadingPhoto -> {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(26.dp),
@@ -206,7 +201,7 @@ internal fun CatalogDetailBottomSheet(
                         }
                     }
 
-                    if (bitmap != null) {
+                    if (isLoaded) {
                         Surface(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
@@ -389,12 +384,11 @@ internal fun CatalogDetailBottomSheet(
         }
     }
 
-    if (isPhotoPreviewOpen && cleanUrl != null && bitmap != null) {
+    if (isPhotoPreviewOpen && cleanUrl != null && isLoaded) {
         SBPhotoPreviewDialog(
             photoUrl = cleanUrl,
             contentDescription = item.name,
-            onDismiss = { isPhotoPreviewOpen = false },
-            bitmap = bitmap
+            onDismiss = { isPhotoPreviewOpen = false }
         )
     }
 }
