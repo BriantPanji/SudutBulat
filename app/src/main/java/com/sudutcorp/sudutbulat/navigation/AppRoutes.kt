@@ -71,4 +71,7 @@ sealed interface OwnerSubRoutes {
 
     @Serializable
     data object CreateDistribution : OwnerSubRoutes
+
+    @Serializable
+    data object AiChat : OwnerSubRoutes
 }

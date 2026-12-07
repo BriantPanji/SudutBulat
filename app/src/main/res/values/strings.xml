@@ -2,4 +2,31 @@
     <string name="app_name">SudutBulat</string>
     <string name="title_activity_splash_screen">SplashScreen</string>
     <string name="login_text_body">Kelola operasional bisnis dari satu tempat.</string>
+
+    <!-- AI Business Assistant (Owner) -->
+    <string name="ai_fab_content_description">Buka Asisten Bisnis AI</string>
+    <string name="ai_chat_eyebrow">Owner</string>
+    <string name="ai_chat_title">Asisten Bisnis AI</string>
+    <string name="ai_chat_history_cd">Riwayat percakapan</string>
+    <string name="ai_chat_new_session_cd">Percakapan baru</string>
+    <string name="ai_chat_new_session_action">Chat Baru</string>
+    <string name="ai_chat_empty_title">Tanya Analisis Bisnis</string>
+    <string name="ai_chat_empty_subtitle">Analisis penjualan, kerusakan bahan, dan rekomendasi stok outlet berbasis fakta data.</string>
+    <string name="ai_chat_quick_prompts_label">Contoh Pertanyaan</string>
+    <string name="ai_chat_quick_prompt_1">Berdasarkan data kerusakan dan penjualan, produk apa yang paling tidak menguntungkan?</string>
+    <string name="ai_chat_quick_prompt_2">Produk apa yang seharusnya diperbanyak di setiap outlet?</string>
+    <string name="ai_chat_quick_prompt_3">Kira-kira produk apa yang cocok diperbanyak untuk persiapan akhir pekan atau event?</string>
+    <string name="ai_chat_quick_prompt_4">Ringkas performa penjualan dan outlet terbaik dalam 30 hari terakhir.</string>
+    <string name="ai_chat_input_placeholder">Tanya analisis bisnis…</string>
+    <string name="ai_chat_send_cd">Kirim pesan</string>
+    <string name="ai_chat_typing">Menganalisis data bisnis…</string>
+    <string name="ai_chat_assistant_label">Asisten SudutBulat</string>
+    <string name="ai_chat_evidence_title">Ringkasan Bukti Data</string>
+    <string name="ai_chat_confidence_high">Keyakinan Tinggi</string>
+    <string name="ai_chat_confidence_medium">Keyakinan Sedang</string>
+    <string name="ai_chat_confidence_low">Data Terbatas</string>
+    <string name="ai_chat_history_title">Riwayat Percakapan</string>
+    <string name="ai_chat_history_empty">Belum ada riwayat percakapan tersimpan.</string>
+    <string name="ai_chat_delete_session_cd">Hapus percakapan</string>
+    <string name="ai_chat_session_messages_count">%1$d pesan</string>
 </resources>
