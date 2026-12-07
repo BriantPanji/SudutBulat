@@ -25,6 +25,7 @@ import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
+import com.sudutcorp.sudutbulat.feature.aichat.AiChatViewModel
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseViewModel
 import com.sudutcorp.sudutbulat.feature.notification.NotificationViewModel
 import com.sudutcorp.sudutbulat.feature.outlet.OutletViewModel
@@ -172,6 +173,9 @@ class DefaultAppContainer(
                     authRepository = authRepository,
                     toastStore = notificationToastStore
                 )
+            }
+            initializer {
+                AiChatViewModel()
             }
         }
     }

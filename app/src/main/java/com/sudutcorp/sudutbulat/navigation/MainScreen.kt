@@ -41,6 +41,11 @@ import com.sudutcorp.sudutbulat.core.components.SBSnackbar
 import com.sudutcorp.sudutbulat.data.DefaultAppContainer
 import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Role
+import com.sudutcorp.sudutbulat.feature.aichat.AiChatScreen
+import com.sudutcorp.sudutbulat.feature.aichat.AiChatUiEffect
+import com.sudutcorp.sudutbulat.feature.aichat.AiChatUiEvent
+import com.sudutcorp.sudutbulat.feature.aichat.AiChatUiState
+import com.sudutcorp.sudutbulat.feature.aichat.AiChatViewModel
 import com.sudutcorp.sudutbulat.feature.distribution.AdditionalDistributionSubTab
 import com.sudutcorp.sudutbulat.feature.distribution.CreateDistributionScreen
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseDistributionTab
@@ -102,6 +107,8 @@ fun MainScreen(
 
     val ownerViewModel: OwnerViewModel? =
         if (needsOwnerVm) viewModel(factory = appContainer.viewModelFactory) else null
+    val aiChatViewModel: AiChatViewModel? =
+        if (needsOwnerVm) viewModel(factory = appContainer.viewModelFactory) else null
     val warehouseViewModel: WarehouseViewModel? =
         if (needsWarehouseVm) viewModel(factory = appContainer.viewModelFactory) else null
     val catalogViewModel: CatalogViewModel? =
@@ -112,6 +119,7 @@ fun MainScreen(
     val notificationViewModel: NotificationViewModel = viewModel(factory = appContainer.viewModelFactory)
 
     val ownerUiState = ownerViewModel?.state?.collectAsStateWithLifecycle()?.value ?: OwnerUiState()
+    val aiChatUiState = aiChatViewModel?.state?.collectAsStateWithLifecycle()?.value ?: AiChatUiState()
     val warehouseUiState = warehouseViewModel?.state?.collectAsStateWithLifecycle()?.value ?: WarehouseUiState()
     val catalogUiState = catalogViewModel?.state?.collectAsStateWithLifecycle()?.value ?: CatalogUiState()
     val outletUiState = outletViewModel?.state?.collectAsStateWithLifecycle()?.value ?: OutletUiState()
@@ -150,11 +158,20 @@ fun MainScreen(
         }
     }
 
-    LaunchedEffect(ownerViewModel, warehouseViewModel, catalogViewModel, outletViewModel, profileViewModel) {
+    LaunchedEffect(ownerViewModel, aiChatViewModel, warehouseViewModel, catalogViewModel, outletViewModel, profileViewModel) {
         ownerViewModel?.let { vm ->
             launch {
                 vm.effects.collect { effect ->
                     if (effect is OwnerUiEffect.ShowSnackbar) {
+                        showQuickSnackbar(effect.message)
+                    }
+                }
+            }
+        }
+        aiChatViewModel?.let { vm ->
+            launch {
+                vm.effects.collect { effect ->
+                    if (effect is AiChatUiEffect.ShowSnackbar) {
                         showQuickSnackbar(effect.message)
                     }
                 }
@@ -223,6 +240,16 @@ fun MainScreen(
     val navItems = remember(userRole) { getNavItemsForRole(userRole) }
     val onOwnerEvent: (OwnerUiEvent) -> Unit = remember(ownerViewModel) {
         { event -> ownerViewModel?.onEvent(event) }
+    }
+    val onAiChatEvent: (AiChatUiEvent) -> Unit = remember(aiChatViewModel) {
+        { event -> aiChatViewModel?.onEvent(event) }
+    }
+    val onOpenAiChat: () -> Unit = remember(nestedNavController, userRole) {
+        {
+            if (userRole == Role.OWNER) {
+                nestedNavController.navigateSingle(OwnerSubRoutes.AiChat)
+            }
+        }
     }
     val onWarehouseEvent: (WarehouseUiEvent) -> Unit = remember(warehouseViewModel) {
         { event -> warehouseViewModel?.onEvent(event) }
@@ -360,7 +387,11 @@ fun MainScreen(
                         }
                     )
                 },
-                floatingActionButton = { AIFab() }
+                floatingActionButton = {
+                    if (userRole == Role.OWNER) {
+                        AIFab(onClick = onOpenAiChat)
+                    }
+                }
             ) { innerPadding ->
                 HorizontalPager(
                     state = pagerState,
@@ -590,6 +621,22 @@ fun MainScreen(
                     effects = warehouseViewModel?.effects ?: emptyFlow(),
                     onEvent = onWarehouseEvent
                 )
+            }
+        }
+
+        composable<OwnerSubRoutes.AiChat> {
+            if (userRole != Role.OWNER) {
+                LaunchedEffect(Unit) {
+                    nestedNavController.popBackStackSafe()
+                }
+            } else {
+                PredictiveBackScreenContainer {
+                    AiChatScreen(
+                        uiState = aiChatUiState,
+                        onEvent = onAiChatEvent,
+                        onBackClick = { nestedNavController.popBackStackSafe() }
+                    )
+                }
             }
         }
     }
