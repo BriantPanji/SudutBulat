@@ -33,10 +33,10 @@
 - Mengekstrak komponen UI bersama (*photo preview* dan *filter sheet*) agar konsisten dan mudah digunakan ulang lintas fitur.
 
 ### 4. Andreas Lim — Mobile Developer (Architecture & Notifications)
-- Mengimplementasikan antarmuka awal layar Dashboard Outlet dan Dashboard Gudang sebagai fondasi pemantauan operasional.
+- Membangun tampilan awal layar Dashboard Outlet dan Dashboard Gudang untuk pemantauan operasional harian.
 - Membangun sistem notifikasi *in-app* (*toast notification*) lengkap dengan penyimpanan status notifikasi secara persisten menggunakan DataStore.
-- Melakukan *refactoring* dan modularisasi layar monolitik serta mengekstrak komponen UI inti agar struktur kode lebih rapi dan mudah dipelihara.
-- Menangani pembersihan konfigurasi *role* pengembangan (*production readiness*) dan menjaga kestabilan integrasi antar modul.
+- Melakukan *refactoring* dengan memecah layar yang terlalu panjang serta mengekstrak komponen UI inti agar struktur kode lebih rapi dan mudah dirawat.
+- Menghapus konfigurasi *role* pengembangan (*dev role switcher*) menjelang rilis dan menjaga kestabilan integrasi antar modul.
 
 ### 5. Delrico Lie — Mobile Developer (Reporting, Outlet & Media)
 - Mengembangkan modul laporan dan monitoring Owner, termasuk perhitungan ringkasan periode, filter waktu, serta alur tinjauan (*review*) laporan harian.

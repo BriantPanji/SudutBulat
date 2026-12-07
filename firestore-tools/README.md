@@ -1,6 +1,6 @@
-# SudutBulat — Firestore Tools (Seeder & Migration CLI)
+# SudutBulat — Firestore Tools (Seeder, Migration & Rules CLI)
 
-Tools berbasis Node.js (`firebase-admin`) untuk memberikan pengalaman **Seeder** dan **Migration** ala Laravel / Prisma pada database Cloud Firestore aplikasi **SudutBulat**.
+Tools berbasis Node.js (`firebase-admin`) untuk menjalankan **Seeder**, **Migration**, dan **Deploy Security Rules** pada database Cloud Firestore aplikasi **SudutBulat**.
 
 ## 1. Persiapan & Konfigurasi (`.env`)
 
@@ -31,8 +31,9 @@ Jalankan seluruh command di bawah ini dari dalam folder `firestore-tools/`:
   ```
 - **Buat Migration Baru:**
   ```bash
-  npm run make:migrations <nama_migrasi>
-  # Contoh: npm run make:migrations add_note_to_products -> membuat migrations/003_add_note_to_products.js
+  npm run make:migration <nama_migrasi>
+  # Alias: npm run make:migrations <nama_migrasi>
+  # Contoh: npm run make:migration add_note_to_products -> membuat migrations/016_add_note_to_products.js
   ```
 
 ### Seeder (Mengisi Data Awal Sesuai `PRD.md`)
@@ -65,8 +66,14 @@ Jalankan seluruh command di bawah ini dari dalam folder `firestore-tools/`:
   npm run migrate:fresh -- --seed
   ```
 
+### Security Rules
+- **Deploy `firestore.rules` ke Cloud Firestore:**
+  ```bash
+  npm run deploy:rules
+  ```
+
 ### Generator Data Harian Acak (Otomatis Tanggal Hari Ini)
-Mengenerate data operasional harian acak (**distribusi rutin**, **request tambahan stok**, dan **laporan harian**) berdasarkan master data aktif yang sudah ada di Firestore — **tidak pernah** membuat akun, outlet, material, atau produk baru.
+Menghasilkan data operasional harian acak (**distribusi rutin**, **request tambahan stok**, dan **laporan harian**) berdasarkan master data aktif yang sudah ada di Firestore — **tidak pernah** membuat akun, outlet, material, atau produk baru.
 ```bash
 npm run generate:daily                         # Semua fitur harian (hari ini)
 npm run generate:daily -- routine              # Distribusi rutin hari ini saja
@@ -79,14 +86,27 @@ npm run generate:daily -- reports --overwrite  # Laporan harian hari ini (timpa 
 
 ## 3. Data Default Seeder (Sesuai `PRD.md`)
 
-1. **`outlets.seed.js`**: 4 Outlet Gerobakan Menetap (`Sudirman`, `Gajah Mada`, `Cikini`, `Tebet`).
+Urutan eksekusi default di `seed/index.js`:
+
+1. **`outlets.seed.js`**: 4 Outlet Gerobakan Menetap di Kota Medan (`Sudirman`, `Gajah Mada`, `Dr. Mansyur` [`outlet_cikini`], dan `Ringroad Setia Budi` [`outlet_tebet`]) lengkap dengan koordinat, jam buka/tutup, target harian, dan `routine_preset`.
 2. **`users.seed.js`**:
    - `owner` (`sdb.owner@gmail.com`) — Role Owner
    - `gudang` & `gudang2` (`sdb.gudang@gmail.com`, `sdb.gudang2@gmail.com`) — 2 Pegawai untuk 1 Gudang
    - `staff` & `staff2` — 2 Staf di Outlet Sudirman
    - `staff_gm`, `staff_cikini`, `staff_tebet` — Staf di masing-masing outlet lainnya
    *(Password default Firebase Auth: `password`)*
-3. **`materials.seed.js`**: Katalog bahan mentah/stok (`Tahu Bulat Original pcs`, `Tahu Bulat Pedas pcs`, `Tahu Bulat Keju pcs`, `Saus Sambal pcs`, `Chilly Oil botol/unit`, `Bubuk Bumbu gr`).
-4. **`products.seed.js`**: Katalog produk matang siap jual (Satuan & Bungkus 5 pcs).
-5. **`distributions.seed.js`**: Distribusi rutin pagi ke Sudirman (`RECEIVED`) dan Gajah Mada (`SENT`), request tambahan stok dari Gajah Mada (`DRAFT`), sedangkan Cikini & Tebet sengaja belum diberi distribusi pagi untuk kebutuhan tampilan indikator UI Gudang.
-6. **`daily_reports.seed.js`**: Contoh laporan tutup toko harian lengkap dengan rincian produk terjual (Cash & QRIS), pengeluaran mandiri outlet (Gas LPG, plastik, minyak goreng, lidi tusuk, saus umum), dan bahan rusak.
+3. **`material_categories.seed.js`**: 3 kategori master bahan mentah (`Bumbu`, `Saus`, `Tahu`).
+4. **`materials.seed.js`**: Katalog bahan mentah/stok (`Tahu Bulat Original pcs`, `Tahu Bulat Pedas pcs`, `Tahu Bulat Keju pcs`, `Saus Sambal pcs`, `Chilly Oil botol/unit`, `Bubuk Bumbu gr`) terhubung ke `category_id`.
+5. **`products.seed.js`**: Katalog produk matang siap jual (Satuan & Bungkus 5 pcs).
+6. **`distributions.seed.js`**: Distribusi rutin pagi hari ini ke Sudirman (`RECEIVED`) dan Gajah Mada (`SENT`) lengkap dengan `delivery_method` & `arrived_at`, request tambahan stok dari Gajah Mada (`DRAFT`), serta riwayat distribusi 1, 3, dan 7 hari lalu lintas status. Outlet Dr. Mansyur (`outlet_cikini`) & Ringroad Setia Budi (`outlet_tebet`) sengaja belum diberi distribusi pagi untuk menampilkan indikator outlet belum terdistribusi di UI Gudang.
+7. **`daily_reports.seed.js`**: Contoh laporan tutup toko harian lengkap dengan rincian produk terjual (Cash & QRIS), pengeluaran mandiri outlet (Gas LPG, plastik, minyak goreng, lidi tusuk, saus umum), bahan rusak, serta status *review*.
+8. **`notifications.seed.js`**: Data awal notifikasi *in-app* lintas role (`owner`, `warehouse`, `outlet`) yang terhubung ke ID outlet, distribusi, dan laporan di atas.
+
+---
+
+## 4. Daftar Migrasi Tersedia (`migrations/`)
+
+Migrasi `001` s.d. `015` mencakup penyesuaian bertahap skema Firestore sesuai perkembangan aplikasi:
+- `001`–`005`: Standarisasi satuan bahan, flag aktif/buka, jadwal & target outlet, serta tipe penjualan produk (`sale_type`, `pcs_per_pack`).
+- `006`–`010`: Koleksi `material_categories`, tipe distribusi (`type`), `routine_preset` outlet, status *review* laporan harian, serta `delivery_method` & `arrived_at` distribusi.
+- `011`–`015`: Kelengkapan koordinat outlet, koleksi `notifications`, penghapusan field `username` pada `users`, serta penambahan `photo_url` pada katalog (`materials`, `products`) dan `outlets`.
