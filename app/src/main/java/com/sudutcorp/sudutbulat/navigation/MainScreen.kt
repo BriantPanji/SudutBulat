@@ -133,6 +133,11 @@ fun MainScreen(
                 userEmail = userEmail
             )
         )
+        if (userRole == Role.OWNER) {
+            aiChatViewModel?.onEvent(
+                AiChatUiEvent.SetOwnerContext(userEmail ?: "owner")
+            )
+        }
     }
 
     val snackbarHostState = remember { SnackbarHostState() }

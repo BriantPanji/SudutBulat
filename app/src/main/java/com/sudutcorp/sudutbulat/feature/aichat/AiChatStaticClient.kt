@@ -8,15 +8,21 @@ data class AiAssistantReply(
 )
 
 fun interface AiChatAssistantClient {
-    suspend fun generateReply(prompt: String): AiAssistantReply
+    suspend fun generateReply(
+        prompt: String,
+        history: List<AiChatMessageUi>
+    ): AiAssistantReply
 }
 
-// shortcut: static mock responses, swap with Firebase AI Logic + AiAnalyticsEngine when integrating Gemini
+// shortcut: static mock responses retained for unit tests and offline previews
 class StaticAiChatAssistantClient(
     private val simulatedDelayMs: Long = 550L
 ) : AiChatAssistantClient {
 
-    override suspend fun generateReply(prompt: String): AiAssistantReply {
+    override suspend fun generateReply(
+        prompt: String,
+        history: List<AiChatMessageUi>
+    ): AiAssistantReply {
         if (simulatedDelayMs > 0L) delay(simulatedDelayMs)
         val normalized = prompt.lowercase()
         return when {

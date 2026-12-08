@@ -4,8 +4,12 @@ import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.sudutcorp.sudutbulat.BuildConfig
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.local.AiChatLocalStore
 import com.sudutcorp.sudutbulat.data.local.DataStoreNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.FileAiChatLocalStore
+import com.sudutcorp.sudutbulat.data.local.InMemoryAiChatLocalStore
 import com.sudutcorp.sudutbulat.data.local.InMemoryNotificationToastStore
 import com.sudutcorp.sudutbulat.data.local.NotificationToastStore
 import com.sudutcorp.sudutbulat.data.remote.CloudinaryMediaUploader
@@ -25,7 +29,11 @@ import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
+import com.sudutcorp.sudutbulat.feature.aichat.AiAnalyticsEngine
+import com.sudutcorp.sudutbulat.feature.aichat.AiChatAssistantClient
 import com.sudutcorp.sudutbulat.feature.aichat.AiChatViewModel
+import com.sudutcorp.sudutbulat.feature.aichat.FirestoreBusinessSnapshotProvider
+import com.sudutcorp.sudutbulat.feature.aichat.GeminiAiChatClient
 import com.sudutcorp.sudutbulat.feature.distribution.WarehouseViewModel
 import com.sudutcorp.sudutbulat.feature.notification.NotificationViewModel
 import com.sudutcorp.sudutbulat.feature.outlet.OutletViewModel
@@ -47,6 +55,7 @@ interface AppContainer {
     val dailyReportRepository: DailyReportRepository
     val notificationRepository: NotificationRepository
     val notificationToastStore: NotificationToastStore
+    val aiChatLocalStore: AiChatLocalStore
     val viewModelFactory: ViewModelProvider.Factory
 }
 
@@ -113,6 +122,29 @@ class DefaultAppContainer(
         }
     }
 
+    override val aiChatLocalStore: AiChatLocalStore by lazy {
+        if (context != null) {
+            FileAiChatLocalStore(context)
+        } else {
+            InMemoryAiChatLocalStore()
+        }
+    }
+
+    private val aiChatAssistantClient: AiChatAssistantClient by lazy {
+        val snapshotProvider = FirestoreBusinessSnapshotProvider(
+            outletRepository = outletRepository,
+            materialRepository = materialRepository,
+            productRepository = productRepository,
+            dailyReportRepository = dailyReportRepository,
+            distributionRepository = materialDistributionRepository
+        )
+        GeminiAiChatClient(
+            apiKey = BuildConfig.GEMINI_API_KEY,
+            snapshotProvider = snapshotProvider,
+            analyticsEngine = AiAnalyticsEngine()
+        )
+    }
+
     override val viewModelFactory: ViewModelProvider.Factory by lazy {
         viewModelFactory {
             initializer {
@@ -175,7 +207,10 @@ class DefaultAppContainer(
                 )
             }
             initializer {
-                AiChatViewModel()
+                AiChatViewModel(
+                    assistantClient = aiChatAssistantClient,
+                    localStore = aiChatLocalStore
+                )
             }
         }
     }

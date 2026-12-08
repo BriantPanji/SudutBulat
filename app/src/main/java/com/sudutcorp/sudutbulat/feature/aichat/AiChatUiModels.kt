@@ -59,6 +59,7 @@ data class AiChatUiState(
 )
 
 sealed interface AiChatUiEvent {
+    data class SetOwnerContext(val ownerKey: String) : AiChatUiEvent
     data class SendMessage(val text: String) : AiChatUiEvent
     data class QuickPromptClicked(val prompt: String) : AiChatUiEvent
     data object CreateNewSession : AiChatUiEvent

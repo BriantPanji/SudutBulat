@@ -21,9 +21,9 @@
 
 ### 2.1. Ruang Lingkup (In-Scope vs Out-of-Scope)
 - **Masuk Ruang Lingkup:**
-  - Eksekusi AI langsung dari aplikasi Android menggunakan **Firebase AI Logic SDK** (Gemini Developer API Free Tier) dengan pola **Structured RAG (Function Calling)**.
+  - Eksekusi AI langsung dari aplikasi Android menggunakan **Google Gemini Developer API (AI Studio Free Tier)** via REST (`HttpURLConnection` + `kotlinx-serialization-json`) dengan pola **Structured RAG (Function Calling)**.
   - Pembacaan data operasional bersifat **read-only** dari koleksi Firestore yang sudah ada melalui `Repository` di `AppContainer`.
-  - Penyimpanan riwayat percakapan secara **persisten di lokal perangkat menggunakan Jetpack Room** (tidak menulis riwayat chat ke Firestore agar hemat kuota Spark Plan dan tetap dapat dibaca secara *offline*).
+  - Penyimpanan riwayat percakapan secara **persisten di lokal perangkat menggunakan penyimpanan file internal bawaan Android (`Context.filesDir` JSON, tanpa SQLite)** agar hemat kuota Spark Plan dan tetap dapat dibaca secara *offline*.
 - **Di Luar Ruang Lingkup:**
   - Pembuatan backend server terpisah (Cloud Functions / Express / FastAPI) dan Vector Database eksternal.
   - Aksi tulis/ubah/hapus data operasional melalui chat (chatbot hanya menganalisis, tidak memodifikasi Firestore).
@@ -69,11 +69,10 @@ Seluruh teknologi di bawah selaras dengan konfigurasi aktual proyek (`minSdk = 2
 
 | Komponen | Teknologi | Biaya / Paket | Catatan Integrasi |
 | :--- | :--- | :--- | :--- |
-| **LLM & Function Calling** | **Firebase AI Logic SDK** (`com.google.firebase:firebase-ai`) dengan model `gemini-2.5-flash` (fallback: `gemini-2.5-flash-lite`) | **Gratis** (Gemini Developer API Free Tier) | Menggunakan `firebase-bom:35.0.0` yang sudah terpasang; aktifkan Gemini Developer API di Firebase Console tanpa perlu upgrade ke Blaze Plan. |
-| **Sumber Data Bisnis** | **Cloud Firestore** | **Gratis** (Spark Plan) | Memanfaatkan repository yang sudah ada di `data/repository/` secara *read-only*. |
-| **Penyimpanan Riwayat Lokal** | **Jetpack Room** (`room-runtime`, `room-ktx`, `room-compiler` via KSP) | **Gratis** (On-device SQLite) | Menyimpan sesi & pesan chat beserta ringkasan bukti data secara lokal di perangkat Owner. |
-| **Serialisasi Tool/Evidence** | `kotlinx-serialization-json:1.11.0` | **Gratis** (Sudah terpasang) | Untuk serialisasi payload tool & `EvidenceCard` ke JSON. |
-| **Keamanan Akses API** | **Firebase App Check** (Play Integrity / Debug Provider saat dev) | **Gratis** | Mencegah penyalahgunaan kuota Gemini API di luar aplikasi resmi SudutBulat. |
+| **LLM & Function Calling** | **Google Gemini Developer API** (`gemini-2.5-flash`, fallback `gemini-2.5-flash-lite`) via `HttpURLConnection` | **Gratis** (AI Studio Free Tier) | Tanpa dependensi SDK baru; key disimpan di `local.properties` (gitignored) dan diinjeksi melalui `BuildConfig.GEMINI_API_KEY`. |
+| **Sumber Data Bisnis** | **Cloud Firestore** | **Gratis** (Spark Plan) | Memanfaatkan repository yang sudah ada di `data/repository/` secara *read-only* dengan *snapshot cache* TTL 5 menit. |
+| **Penyimpanan Riwayat Lokal** | **Android Internal File Storage** (`Context.filesDir` + atomic JSON via `kotlinx.serialization`) | **Gratis** (Bawaan Android, tanpa SQLite) | Menyimpan sesi & pesan chat beserta ringkasan bukti data secara lokal terisolasi per akun Owner (`FileAiChatLocalStore`). |
+| **Serialisasi Tool/Evidence** | `kotlinx-serialization-json:1.11.0` | **Gratis** (Sudah terpasang) | Untuk serialisasi payload Function Calling, `EvidenceCard`, dan file riwayat lokal. |
 | **Dependency Injection** | Manual DI di [`AppContainer.kt`](app/src/main/java/com/sudutcorp/sudutbulat/data/AppContainer.kt) | — | **Jangan** menambahkan Hilt/Dagger/Koin. |
 
 ### 3.3. Strategi Hemat Kuota (Firestore Spark & Gemini Free Tier)

@@ -1,5 +1,6 @@
 package com.sudutcorp.sudutbulat.feature.aichat
 
+import com.sudutcorp.sudutbulat.data.local.InMemoryAiChatLocalStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -35,6 +36,7 @@ class AiChatViewModelTest {
     fun sendMessage_appendsUserAndAssistantReplyWithEvidence() = runTest(testDispatcher) {
         val viewModel = AiChatViewModel(
             assistantClient = StaticAiChatAssistantClient(simulatedDelayMs = 0L),
+            localStore = InMemoryAiChatLocalStore(),
             timeProvider = { "10:00" }
         )
 
@@ -54,6 +56,7 @@ class AiChatViewModelTest {
     fun sendMessage_ignoresBlankInput() = runTest(testDispatcher) {
         val viewModel = AiChatViewModel(
             assistantClient = StaticAiChatAssistantClient(simulatedDelayMs = 0L),
+            localStore = InMemoryAiChatLocalStore(),
             timeProvider = { "10:00" }
         )
 
@@ -65,27 +68,37 @@ class AiChatViewModelTest {
     }
 
     @Test
-    fun sessionManagement_createSelectAndDeleteWorksConsistently() = runTest(testDispatcher) {
-        val viewModel = AiChatViewModel(
+    fun sessionManagement_persistsAndRestoresAcrossViewModelInstances() = runTest(testDispatcher) {
+        val sharedStore = InMemoryAiChatLocalStore()
+        val firstVm = AiChatViewModel(
             assistantClient = StaticAiChatAssistantClient(simulatedDelayMs = 0L),
+            localStore = sharedStore,
             timeProvider = { "10:00" }
         )
-
-        val initialSessionId = viewModel.state.value.activeSessionId
-        viewModel.onEvent(AiChatUiEvent.QuickPromptClicked("Produk apa yang harus diperbanyak di setiap outlet?"))
+        firstVm.onEvent(AiChatUiEvent.SetOwnerContext("owner@sudutbulat.id"))
         advanceUntilIdle()
 
-        viewModel.onEvent(AiChatUiEvent.CreateNewSession)
-        val newSessionId = viewModel.state.value.activeSessionId
-        assertNotEquals(initialSessionId, newSessionId)
-        assertTrue(viewModel.state.value.messages.isEmpty())
+        val firstSessionId = firstVm.state.value.activeSessionId
+        firstVm.onEvent(AiChatUiEvent.QuickPromptClicked("Produk apa yang harus diperbanyak di setiap outlet?"))
+        advanceUntilIdle()
 
-        viewModel.onEvent(AiChatUiEvent.SelectSession(initialSessionId))
-        assertEquals(initialSessionId, viewModel.state.value.activeSessionId)
-        assertEquals(2, viewModel.state.value.messages.size)
+        // Simulate app restart with a fresh ViewModel instance reading the same local store
+        val secondVm = AiChatViewModel(
+            assistantClient = StaticAiChatAssistantClient(simulatedDelayMs = 0L),
+            localStore = sharedStore,
+            timeProvider = { "10:05" }
+        )
+        secondVm.onEvent(AiChatUiEvent.SetOwnerContext("owner@sudutbulat.id"))
+        advanceUntilIdle()
 
-        viewModel.onEvent(AiChatUiEvent.DeleteSession(initialSessionId))
-        assertNotEquals(initialSessionId, viewModel.state.value.activeSessionId)
-        assertTrue(viewModel.state.value.sessions.none { it.id == initialSessionId })
+        assertTrue(secondVm.state.value.sessions.any { it.id == firstSessionId && it.messageCount == 2 })
+
+        secondVm.onEvent(AiChatUiEvent.SelectSession(firstSessionId))
+        assertEquals(2, secondVm.state.value.messages.size)
+
+        secondVm.onEvent(AiChatUiEvent.DeleteSession(firstSessionId))
+        advanceUntilIdle()
+        assertNotEquals(firstSessionId, secondVm.state.value.activeSessionId)
+        assertTrue(secondVm.state.value.sessions.none { it.id == firstSessionId })
     }
 }

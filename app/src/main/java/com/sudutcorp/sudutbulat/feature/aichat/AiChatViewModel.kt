@@ -1,7 +1,14 @@
 package com.sudutcorp.sudutbulat.feature.aichat
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sudutcorp.sudutbulat.data.local.AiChatLocalStore
+import com.sudutcorp.sudutbulat.data.local.InMemoryAiChatLocalStore
+import com.sudutcorp.sudutbulat.data.local.PersistedAiChatMessage
+import com.sudutcorp.sudutbulat.data.local.PersistedAiChatSession
+import com.sudutcorp.sudutbulat.data.local.PersistedAiEvidenceCard
+import com.sudutcorp.sudutbulat.data.local.PersistedAiEvidenceMetric
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,9 +21,9 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-// shortcut: in-memory sessions for static UI preview, replace with Room AiChatRepository in phase 2
 class AiChatViewModel(
     private val assistantClient: AiChatAssistantClient = StaticAiChatAssistantClient(),
+    private val localStore: AiChatLocalStore = InMemoryAiChatLocalStore(),
     private val timeProvider: () -> String = {
         LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
     }
@@ -30,6 +37,8 @@ class AiChatViewModel(
     )
 
     private val sessionsMap = LinkedHashMap<String, SessionRecord>()
+    private var ownerScopeKey: String = "owner"
+    private var loadedScopeKey: String? = null
 
     private val _state = MutableStateFlow(AiChatUiState())
     val state: StateFlow<AiChatUiState> = _state.asStateFlow()
@@ -38,11 +47,12 @@ class AiChatViewModel(
     val effects: Flow<AiChatUiEffect> = _effects.receiveAsFlow()
 
     init {
-        seedInitialSessions()
+        ensureFreshActiveSession()
     }
 
     fun onEvent(event: AiChatUiEvent) {
         when (event) {
+            is AiChatUiEvent.SetOwnerContext -> setOwnerContext(event.ownerKey)
             is AiChatUiEvent.SendMessage -> sendMessage(event.text)
             is AiChatUiEvent.QuickPromptClicked -> sendMessage(event.prompt)
             AiChatUiEvent.CreateNewSession -> createNewSession()
@@ -54,39 +64,30 @@ class AiChatViewModel(
         }
     }
 
-    private fun seedInitialSessions() {
-        val sampleSessionId = "sample-session-1"
-        val sampleMessages = listOf(
-            AiChatMessageUi(
-                id = "sample-msg-1",
-                sender = AiMessageSender.USER,
-                content = "Ringkas performa penjualan 30 hari terakhir.",
-                timestampLabel = "09:15"
-            ),
-            AiChatMessageUi(
-                id = "sample-msg-2",
-                sender = AiMessageSender.ASSISTANT,
-                content = "Omzet 30 hari terakhir mencapai Rp 21.850.000 dengan total 14.560 pcs terjual. Outlet Dipatiukur mencatat capaian tertinggi (114% dari target harian).",
-                evidence = AiEvidenceCardUi(
-                    periodLabel = "30 Hari Terakhir",
-                    outletScope = "Semua Outlet (4)",
-                    confidence = AiConfidenceLevel.HIGH,
-                    metrics = listOf(
-                        AiEvidenceMetricUi("Total Omzet", "Rp 21,85 jt"),
-                        AiEvidenceMetricUi("Terjual", "14.560 pcs")
-                    ),
-                    note = "Contoh riwayat statis untuk pratinjau UI."
-                ),
-                timestampLabel = "09:15"
-            )
-        )
-        sessionsMap[sampleSessionId] = SessionRecord(
-            id = sampleSessionId,
-            title = "Ringkasan penjualan 30 hari",
-            subtitle = "Contoh Riwayat",
-            messages = sampleMessages
-        )
+    private fun setOwnerContext(ownerKey: String) {
+        val normalized = ownerKey.trim().ifBlank { "owner" }
+        if (loadedScopeKey == normalized) return
+        ownerScopeKey = normalized
+        loadedScopeKey = normalized
 
+        viewModelScope.launch {
+            val saved = localStore.loadSessions(normalized)
+            sessionsMap.clear()
+            saved.forEach { persisted ->
+                sessionsMap[persisted.id] = persisted.toRecord()
+            }
+            val freshId = newSessionId()
+            sessionsMap[freshId] = SessionRecord(
+                id = freshId,
+                title = "Percakapan Baru",
+                subtitle = "Hari ini",
+                messages = emptyList()
+            )
+            publishSessionState(activeId = freshId, isSending = false, isHistorySheetOpen = false)
+        }
+    }
+
+    private fun ensureFreshActiveSession() {
         val freshSessionId = newSessionId()
         sessionsMap[freshSessionId] = SessionRecord(
             id = freshSessionId,
@@ -108,6 +109,7 @@ class AiChatViewModel(
             subtitle = "Hari ini",
             messages = emptyList()
         )
+        val historyBeforePrompt = existing.messages
         val userMessage = AiChatMessageUi(
             id = newMessageId(),
             sender = AiMessageSender.USER,
@@ -125,9 +127,10 @@ class AiChatViewModel(
             messages = existing.messages + userMessage
         )
         publishSessionState(activeId = activeId, isSending = true)
+        persistNonEmptySessions()
 
         viewModelScope.launch {
-            runCatching { assistantClient.generateReply(prompt) }
+            runCatching { assistantClient.generateReply(prompt, historyBeforePrompt) }
                 .onSuccess { reply ->
                     val current = sessionsMap[activeId] ?: return@onSuccess
                     val assistantMessage = AiChatMessageUi(
@@ -141,8 +144,10 @@ class AiChatViewModel(
                         messages = current.messages + assistantMessage
                     )
                     publishSessionState(activeId = activeId, isSending = false)
+                    persistNonEmptySessions()
                 }
                 .onFailure { error ->
+                    runCatching { Log.e("SudutBulatAI", "AiChatViewModel sendMessage failed", error) }
                     _state.update { it.copy(isSending = false) }
                     _effects.trySend(
                         AiChatUiEffect.ShowSnackbar(
@@ -195,6 +200,17 @@ class AiChatViewModel(
             }
         }
         publishSessionState(activeId = nextActiveId)
+        persistNonEmptySessions()
+    }
+
+    private fun persistNonEmptySessions() {
+        val snapshotToSave = sessionsMap.values
+            .filter { it.messages.isNotEmpty() }
+            .map { it.toPersisted() }
+        val scope = ownerScopeKey
+        viewModelScope.launch {
+            runCatching { localStore.saveSessions(scope, snapshotToSave) }
+        }
     }
 
     private fun publishSessionState(
@@ -224,6 +240,53 @@ class AiChatViewModel(
             )
         }
     }
+
+    private fun SessionRecord.toPersisted() = PersistedAiChatSession(
+        id = id,
+        title = title,
+        subtitle = subtitle,
+        messages = messages.map { msg ->
+            PersistedAiChatMessage(
+                id = msg.id,
+                sender = msg.sender.name,
+                content = msg.content,
+                evidence = msg.evidence?.let { ev ->
+                    PersistedAiEvidenceCard(
+                        periodLabel = ev.periodLabel,
+                        outletScope = ev.outletScope,
+                        confidence = ev.confidence.name,
+                        metrics = ev.metrics.map { PersistedAiEvidenceMetric(it.label, it.value) },
+                        note = ev.note
+                    )
+                },
+                timestampLabel = msg.timestampLabel
+            )
+        }
+    )
+
+    private fun PersistedAiChatSession.toRecord() = SessionRecord(
+        id = id,
+        title = title,
+        subtitle = subtitle,
+        messages = messages.map { msg ->
+            AiChatMessageUi(
+                id = msg.id,
+                sender = runCatching { AiMessageSender.valueOf(msg.sender) }.getOrDefault(AiMessageSender.ASSISTANT),
+                content = msg.content,
+                evidence = msg.evidence?.let { ev ->
+                    AiEvidenceCardUi(
+                        periodLabel = ev.periodLabel,
+                        outletScope = ev.outletScope,
+                        confidence = runCatching { AiConfidenceLevel.valueOf(ev.confidence) }
+                            .getOrDefault(AiConfidenceLevel.MEDIUM),
+                        metrics = ev.metrics.map { AiEvidenceMetricUi(it.label, it.value) },
+                        note = ev.note
+                    )
+                },
+                timestampLabel = msg.timestampLabel
+            )
+        }
+    )
 
     private fun newSessionId(): String = "session-${UUID.randomUUID()}"
     private fun newMessageId(): String = "msg-${UUID.randomUUID()}"
