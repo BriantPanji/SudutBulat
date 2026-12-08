@@ -4,7 +4,7 @@ import kotlinx.coroutines.delay
 
 data class AiAssistantReply(
     val content: String,
-    val evidence: AiEvidenceCardUi
+    val evidence: AiEvidenceCardUi? = null
 )
 
 fun interface AiChatAssistantClient {

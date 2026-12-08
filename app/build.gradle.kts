@@ -83,4 +83,5 @@ dependencies {
     implementation(libs.maplibre.android.sdk)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.mikepenz.markdown.renderer.m3)
 }

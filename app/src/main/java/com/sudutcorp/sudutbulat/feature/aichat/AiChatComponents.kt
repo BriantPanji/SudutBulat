@@ -48,6 +48,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownPadding
+import com.mikepenz.markdown.model.rememberMarkdownState
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 
@@ -235,10 +241,9 @@ internal fun AiAssistantMessageBubble(
                         color = SBColor.Grey_400
                     )
                 }
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SBColor.Grey_700
+                AiMarkdownText(
+                    content = message.content,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -250,6 +255,46 @@ internal fun AiAssistantMessageBubble(
             )
         }
     }
+}
+
+@Composable
+private fun AiMarkdownText(
+    content: String,
+    modifier: Modifier = Modifier
+) {
+    val bodyStyle = MaterialTheme.typography.bodyMedium
+    val markdownState = rememberMarkdownState(
+        content = content,
+        retainState = true
+    )
+
+    Markdown(
+        markdownState = markdownState,
+        colors = markdownColor(
+            text = SBColor.Grey_700,
+            codeBackground = Color.White,
+            inlineCodeBackground = SBColor.Grey_200.copy(alpha = 0.45f),
+            dividerColor = SBColor.Grey_200
+        ),
+        typography = markdownTypography(
+            h1 = bodyStyle.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
+            h2 = bodyStyle.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+            h3 = bodyStyle.copy(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
+            h4 = bodyStyle.copy(fontWeight = FontWeight.SemiBold),
+            h5 = bodyStyle.copy(fontWeight = FontWeight.SemiBold),
+            h6 = bodyStyle.copy(fontWeight = FontWeight.Medium),
+            text = bodyStyle,
+            paragraph = bodyStyle,
+            ordered = bodyStyle,
+            bullet = bodyStyle,
+            list = bodyStyle
+        ),
+        padding = markdownPadding(
+            block = 4.dp,
+            list = 2.dp
+        ),
+        modifier = modifier
+    )
 }
 
 @Composable
