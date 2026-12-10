@@ -23,6 +23,13 @@ import com.sudutcorp.sudutbulat.feature.owner.ReportDamagedLineUi
 import com.sudutcorp.sudutbulat.feature.owner.ReportExpenseLineUi
 import com.sudutcorp.sudutbulat.feature.owner.ReportProductLineUi
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -154,25 +161,73 @@ internal fun computeOutletReportPeriodSummary(
     expensesByReportId: Map<String, List<DailyReportExpense>>,
     damagedByReportId: Map<String, List<DailyReportDamagedMaterial>>,
     materialMap: Map<String, Material>,
-    reference: Timestamp = Timestamp.now()
+    reference: Timestamp = Timestamp.now(),
+    customStartMillis: Long? = null,
+    customEndMillis: Long? = null,
+    zoneId: ZoneId = ZoneId.systemDefault()
 ): OutletReportPeriodSummaryUi {
     val idLocale = Locale.forLanguageTag("id-ID")
-    val rangeFmt = SimpleDateFormat("dd MMM", idLocale)
-    val dayShortFmt = SimpleDateFormat("EEE", idLocale)
+    val shortDateFmt = DateTimeFormatter.ofPattern("dd MMM", idLocale)
+    val fullDateFmt = DateTimeFormatter.ofPattern("dd MMM yyyy", idLocale)
+    val dayShortFmt = DateTimeFormatter.ofPattern("EEE", idLocale)
+    val dayMonthNumFmt = DateTimeFormatter.ofPattern("dd/MM", idLocale)
+    val shortMonthFmt = DateTimeFormatter.ofPattern("MMM", idLocale)
 
-    val daysWindow = when {
-        period.contains("7", ignoreCase = true) -> 7
-        period.contains("3", ignoreCase = true) && period.contains("Bulan", ignoreCase = true) -> 90
-        else -> 30
-    }
-    val periodLabel = when (daysWindow) {
-        7 -> "7 hari"
-        90 -> "3 bulan"
-        else -> "30 hari"
+    val todayDate = Instant.ofEpochMilli(reference.toDate().time).atZone(zoneId).toLocalDate()
+    val isCustomRange = period.equals("Custom", ignoreCase = true) && customStartMillis != null
+
+    val periodLabel: String
+    val startDate: LocalDate
+    val endDate: LocalDate
+    if (isCustomRange) {
+        val rawStart = Instant.ofEpochMilli(customStartMillis).atZone(ZoneOffset.UTC).toLocalDate()
+        val rawEnd = Instant.ofEpochMilli(customEndMillis ?: customStartMillis).atZone(ZoneOffset.UTC).toLocalDate()
+        if (rawStart.isAfter(rawEnd)) {
+            startDate = rawEnd
+            endDate = rawStart
+        } else {
+            startDate = rawStart
+            endDate = rawEnd
+        }
+        val days = (ChronoUnit.DAYS.between(startDate, endDate) + 1L).coerceAtLeast(1L)
+        periodLabel = if (days == 1L) "1 hari" else "$days hari"
+    } else {
+        endDate = todayDate
+        when {
+            period.equals("7 Hari", ignoreCase = true) -> {
+                periodLabel = "7 hari"
+                startDate = todayDate.minusDays(6L)
+            }
+            period.equals("3 Bulan", ignoreCase = true) -> {
+                periodLabel = "3 bulan"
+                startDate = todayDate.minusDays(89L)
+            }
+            period.equals("6 Bulan", ignoreCase = true) -> {
+                periodLabel = "6 bulan"
+                startDate = todayDate.minusMonths(6L).plusDays(1L)
+            }
+            period.equals("1 Tahun", ignoreCase = true) -> {
+                periodLabel = "1 tahun"
+                startDate = todayDate.minusYears(1L).plusDays(1L)
+            }
+            else -> {
+                periodLabel = "30 hari"
+                startDate = todayDate.minusDays(29L)
+            }
+        }
     }
 
-    val currentReports = reports.filter { calendarDaysBetween(it.date, reference) in 0 until daysWindow }
-    val prevReports = reports.filter { calendarDaysBetween(it.date, reference) in daysWindow until (daysWindow * 2) }
+    val spanDays = (ChronoUnit.DAYS.between(startDate, endDate) + 1L).coerceAtLeast(1L)
+    val prevEndDate = startDate.minusDays(1L)
+    val prevStartDate = prevEndDate.minusDays(spanDays - 1L)
+
+    val reportsWithDate = reports.map { rep ->
+        rep to Instant.ofEpochMilli(rep.date.toDate().time).atZone(zoneId).toLocalDate()
+    }
+    val currentPairs = reportsWithDate.filter { (_, d) -> !d.isBefore(startDate) && !d.isAfter(endDate) }
+    val prevPairs = reportsWithDate.filter { (_, d) -> !d.isBefore(prevStartDate) && !d.isAfter(prevEndDate) }
+    val currentReports = currentPairs.map { it.first }
+    val prevReports = prevPairs.map { it.first }
 
     val totalSales = currentReports.sumOf { it.totalRevenue }
     val cashSales = currentReports.sumOf { it.cashRevenue }
@@ -209,26 +264,106 @@ internal fun computeOutletReportPeriodSummary(
         0.0
     }
 
-    val startCal = Calendar.getInstance().apply {
-        time = reference.toDate()
-        add(Calendar.DAY_OF_YEAR, -(daysWindow - 1))
+    val dateRangeText = when {
+        startDate == endDate -> startDate.format(fullDateFmt)
+        startDate.year == endDate.year -> "${startDate.format(shortDateFmt)} – ${endDate.format(fullDateFmt)}"
+        else -> "${startDate.format(fullDateFmt)} – ${endDate.format(fullDateFmt)}"
     }
-    val dateRangeText = "${rangeFmt.format(startCal.time)} – ${rangeFmt.format(reference.toDate())}"
 
-    val rawDayRevenues = (6 downTo 0).map { daysAgo ->
-        val cal = Calendar.getInstance().apply {
-            time = reference.toDate()
-            add(Calendar.DAY_OF_YEAR, -daysAgo)
+    val revenueByDate = currentPairs
+        .groupBy { it.second }
+        .mapValues { (_, list) -> list.sumOf { it.first.totalRevenue } }
+
+    fun monthlyRevenues(monthCount: Int): List<Pair<String, Long>> {
+        val endYm = YearMonth.from(endDate)
+        val firstYm = endYm.minusMonths((monthCount - 1).toLong())
+        return (0 until monthCount).map { offset ->
+            val ym = firstYm.plusMonths(offset.toLong())
+            val mStart = ym.atDay(1)
+            val mEnd = ym.atEndOfMonth()
+            val rev = currentPairs
+                .filter { (_, d) -> !d.isBefore(mStart) && !d.isAfter(mEnd) }
+                .sumOf { it.first.totalRevenue }
+            ym.atDay(1).format(shortMonthFmt) to rev
         }
-        val dayTs = Timestamp(cal.time)
-        val dayLabel = dayShortFmt.format(cal.time).take(3)
-        val rev = reports.filter { isSameCalendarDay(it.date, dayTs) }.sumOf { it.totalRevenue }
-        dayLabel to rev
     }
-    val maxDayRev = rawDayRevenues.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
-    val trendBars = rawDayRevenues.map { (dayLabel, rev) ->
-        val fraction = if (rev <= 0L) 0.08f else (rev.toFloat() / maxDayRev.toFloat()).coerceIn(0.15f, 1f)
-        dayLabel to fraction
+
+    val rawBuckets: List<Pair<String, Long>> = when {
+        !isCustomRange && period.equals("7 Hari", ignoreCase = true) -> (0L until 7L).map { offset ->
+            val d = startDate.plusDays(offset)
+            d.format(dayShortFmt).take(3) to (revenueByDate[d] ?: 0L)
+        }
+        !isCustomRange && period.equals("3 Bulan", ignoreCase = true) -> monthlyRevenues(3)
+        !isCustomRange && period.equals("6 Bulan", ignoreCase = true) -> monthlyRevenues(6)
+        !isCustomRange && period.equals("1 Tahun", ignoreCase = true) -> monthlyRevenues(12)
+        !isCustomRange -> (0 until 6).map { idx ->
+            val bStart = startDate.plusDays(idx * 5L)
+            val bEnd = if (idx == 5) endDate else bStart.plusDays(4L)
+            val rev = currentPairs
+                .filter { (_, d) -> !d.isBefore(bStart) && !d.isAfter(bEnd) }
+                .sumOf { it.first.totalRevenue }
+            bStart.format(dayMonthNumFmt) to rev
+        }
+        spanDays <= 14L -> (0L until spanDays).map { offset ->
+            val d = startDate.plusDays(offset)
+            val lbl = if (spanDays <= 7L) d.format(dayShortFmt).take(3) else d.format(dayMonthNumFmt)
+            lbl to (revenueByDate[d] ?: 0L)
+        }
+        spanDays <= 60L -> {
+            val bucketCount = if (spanDays <= 35L) 6 else 8
+            val step = (spanDays + bucketCount - 1L) / bucketCount
+            val list = mutableListOf<Pair<String, Long>>()
+            var cursor = startDate
+            while (!cursor.isAfter(endDate)) {
+                val bEnd = minOf(cursor.plusDays(step - 1L), endDate)
+                val rev = currentPairs
+                    .filter { (_, d) -> !d.isBefore(cursor) && !d.isAfter(bEnd) }
+                    .sumOf { it.first.totalRevenue }
+                list += cursor.format(dayMonthNumFmt) to rev
+                cursor = bEnd.plusDays(1L)
+            }
+            list
+        }
+        spanDays <= 400L -> {
+            val months = mutableListOf<YearMonth>()
+            var ym = YearMonth.from(startDate)
+            val endYm = YearMonth.from(endDate)
+            while (!ym.isAfter(endYm)) {
+                months += ym
+                ym = ym.plusMonths(1)
+            }
+            months.map { curYm ->
+                val mStart = maxOf(curYm.atDay(1), startDate)
+                val mEnd = minOf(curYm.atEndOfMonth(), endDate)
+                val rev = currentPairs
+                    .filter { (_, d) -> !d.isBefore(mStart) && !d.isAfter(mEnd) }
+                    .sumOf { it.first.totalRevenue }
+                curYm.atDay(1).format(shortMonthFmt) to rev
+            }
+        }
+        else -> {
+            val list = mutableListOf<Pair<String, Long>>()
+            var qStart = LocalDate.of(startDate.year, ((startDate.monthValue - 1) / 3) * 3 + 1, 1)
+            while (!qStart.isAfter(endDate)) {
+                val qEnd = qStart.plusMonths(3).minusDays(1)
+                val clampedStart = maxOf(qStart, startDate)
+                val clampedEnd = minOf(qEnd, endDate)
+                val rev = currentPairs
+                    .filter { (_, d) -> !d.isBefore(clampedStart) && !d.isAfter(clampedEnd) }
+                    .sumOf { it.first.totalRevenue }
+                val quarter = ((qStart.monthValue - 1) / 3) + 1
+                val shortYr = qStart.year % 100
+                list += "Q$quarter '${String.format(Locale.US, "%02d", shortYr)}" to rev
+                qStart = qStart.plusMonths(3)
+            }
+            list
+        }
+    }
+
+    val maxRev = rawBuckets.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+    val trendBars = rawBuckets.map { (lbl, rev) ->
+        val fraction = if (rev <= 0L) 0.08f else (rev.toFloat() / maxRev.toFloat()).coerceIn(0.15f, 1f)
+        lbl to fraction
     }
 
     val currentDamaged = currentReports.flatMap { damagedByReportId[it.id].orEmpty() }
@@ -518,7 +653,9 @@ internal fun recomputeOutletState(
         expensesByReportId = expensesByReportId,
         damagedByReportId = damagedByReportId,
         materialMap = matMap,
-        reference = nowTs
+        reference = nowTs,
+        customStartMillis = raw.customReportStartMillis,
+        customEndMillis = raw.customReportEndMillis
     )
     val dashboardMetrics = computeOutletDashboardMetrics(
         assignedOutlet = assignedOutlet,

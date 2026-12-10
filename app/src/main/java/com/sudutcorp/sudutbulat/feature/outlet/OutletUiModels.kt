@@ -89,7 +89,11 @@ enum class OutletReportHistoryFilter(val label: String) {
     ALL("Semua"),
     EDITABLE("Bisa Diedit (≤3 Hari)"),
     DAYS_7("7 Hari"),
-    DAYS_30("30 Hari")
+    DAYS_30("30 Hari"),
+    MONTHS_3("3 Bulan"),
+    MONTHS_6("6 Bulan"),
+    YEAR_1("1 Tahun"),
+    CUSTOM("Custom")
 }
 
 data class ReportDateCandidateUi(
@@ -200,6 +204,8 @@ data class OutletUiState(
     val reportDateCandidates: List<ReportDateCandidateUi> = emptyList(),
     val reportTabMode: OutletReportTabMode = OutletReportTabMode.SUMMARY,
     val selectedReportPeriod: String = "7 Hari",
+    val customReportStartMillis: Long? = null,
+    val customReportEndMillis: Long? = null,
     val reportPeriodSummary: OutletReportPeriodSummaryUi = OutletReportPeriodSummaryUi(),
     val todayReport: DailyReport? = null,
     val dashboardMetrics: OutletDashboardMetrics = OutletDashboardMetrics(),
@@ -263,6 +269,7 @@ sealed interface OutletUiEvent {
 
     data class SelectReportTab(val tab: OutletReportTabMode) : OutletUiEvent
     data class SelectReportSummaryPeriod(val period: String) : OutletUiEvent
+    data class SelectReportSummaryCustomRange(val startMillis: Long?, val endMillis: Long?) : OutletUiEvent
     data class OpenCreateDailyReport(val preferredDate: Timestamp? = null) : OutletUiEvent
     data class SelectCreateReportDate(val date: Timestamp) : OutletUiEvent
     data object CloseDailyReportForm : OutletUiEvent

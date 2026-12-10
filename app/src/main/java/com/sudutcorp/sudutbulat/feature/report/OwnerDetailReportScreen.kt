@@ -36,10 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.components.SBDateRangePickerSheet
 import com.sudutcorp.sudutbulat.core.components.SBDottedDivider
 import com.sudutcorp.sudutbulat.core.components.SBKeyValueRow
+import com.sudutcorp.sudutbulat.core.components.SBReportPeriodFilterBar
 import com.sudutcorp.sudutbulat.core.components.SBSectionCard
-import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
 import com.sudutcorp.sudutbulat.core.components.SBSubHeader
 import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
@@ -57,7 +58,10 @@ fun OwnerDetailReportScreen(
     reportSummary: ReportPeriodSummaryUi = defaultReportPeriodSummary(),
     singleReport: SingleReportDetailUi? = null,
     selectedPeriod: String = "30 Hari",
+    customStartMillis: Long? = null,
+    customEndMillis: Long? = null,
     onPeriodSelected: ((String) -> Unit)? = null,
+    onCustomRangeSelected: ((Long?, Long?) -> Unit)? = null,
     isActionLoading: Boolean = false,
     onApproveReport: (reportId: String, note: String?) -> Unit = { _, _ -> },
     onRejectReport: (reportId: String, reason: String) -> Unit = { _, _ -> },
@@ -69,7 +73,10 @@ fun OwnerDetailReportScreen(
         reportSummary = reportSummary,
         singleReport = singleReport,
         selectedPeriod = selectedPeriod,
+        customStartMillis = customStartMillis,
+        customEndMillis = customEndMillis,
         onPeriodSelected = onPeriodSelected,
+        onCustomRangeSelected = onCustomRangeSelected,
         isActionLoading = isActionLoading,
         onApproveReport = onApproveReport,
         onRejectReport = onRejectReport,
@@ -85,7 +92,10 @@ fun OutletDetailContent(
     reportSummary: ReportPeriodSummaryUi = defaultReportPeriodSummary(),
     singleReport: SingleReportDetailUi? = null,
     selectedPeriod: String = "30 Hari",
+    customStartMillis: Long? = null,
+    customEndMillis: Long? = null,
     onPeriodSelected: ((String) -> Unit)? = null,
+    onCustomRangeSelected: ((Long?, Long?) -> Unit)? = null,
     isActionLoading: Boolean = false,
     onApproveReport: (reportId: String, note: String?) -> Unit = { _, _ -> },
     onRejectReport: (reportId: String, reason: String) -> Unit = { _, _ -> },
@@ -95,7 +105,7 @@ fun OutletDetailContent(
 ) {
     var showRejectDialog by rememberSaveable { mutableStateOf(false) }
     var showExportCsvSheet by rememberSaveable { mutableStateOf(false) }
-    val periods = remember { listOf("7 Hari" to "7 hari", "30 Hari" to "30 hari", "3 Bulan" to "3 bulan") }
+    var showCustomRangePicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -125,13 +135,13 @@ fun OutletDetailContent(
         )
 
         if (singleReport == null && onPeriodSelected != null) {
-            SBSegmentedTabs(
-                options = periods.map { it.first },
-                selected = periods.firstOrNull {
-                    it.first.equals(selectedPeriod, ignoreCase = true)
-                }?.first ?: "30 Hari",
-                labelOf = { key -> periods.firstOrNull { it.first == key }?.second ?: key },
-                onSelected = onPeriodSelected
+            SBReportPeriodFilterBar(
+                selectedPeriod = selectedPeriod,
+                customStartMillis = customStartMillis,
+                customEndMillis = customEndMillis,
+                onSelectPreset = onPeriodSelected,
+                onOpenCustomPicker = { showCustomRangePicker = true },
+                onClearCustomRange = { onCustomRangeSelected?.invoke(null, null) }
             )
         }
 
@@ -615,12 +625,30 @@ fun OutletDetailContent(
         )
     }
 
+    if (showCustomRangePicker) {
+        SBDateRangePickerSheet(
+            initialStartMillis = customStartMillis,
+            initialEndMillis = customEndMillis,
+            onDismiss = { showCustomRangePicker = false },
+            onConfirm = { startMs, endMs ->
+                onCustomRangeSelected?.invoke(startMs, endMs)
+                showCustomRangePicker = false
+            },
+            onReset = {
+                onCustomRangeSelected?.invoke(null, null)
+                showCustomRangePicker = false
+            }
+        )
+    }
+
     if (showExportCsvSheet && csvDataset != null) {
         ReportCsvExportSheet(
             dataset = csvDataset,
             isOwner = true,
             exportedByName = exportedByName,
             initialPeriodPreset = mapOwnerPeriodLabelToCsvPreset(selectedPeriod),
+            initialCustomStartMillis = customStartMillis,
+            initialCustomEndMillis = customEndMillis,
             singleReportId = singleReport?.id,
             onDismiss = { showExportCsvSheet = false }
         )

@@ -424,10 +424,14 @@ data class OwnerUiState(
 
     val reportTabMode: ReportTabMode = ReportTabMode.SUMMARY,
     val selectedReportPeriod: String = "30 Hari",
+    val reportCustomStartMillis: Long? = null,
+    val reportCustomEndMillis: Long? = null,
     val reportSearchQuery: String = "",
     val reportOutletFilterId: String? = null,
     val reportDateFilter: String = "Semua",
     val reportSelectedDateMillis: Long? = null,
+    val listCustomStartMillis: Long? = null,
+    val listCustomEndMillis: Long? = null,
     val reportReviewFilter: ReportReviewFilter = ReportReviewFilter.ALL,
     val isReviewActionLoading: Boolean = false,
 
@@ -463,10 +467,12 @@ sealed interface OwnerUiEvent {
 
     data class ReportTabSelected(val mode: ReportTabMode) : OwnerUiEvent
     data class ReportPeriodSelected(val period: String) : OwnerUiEvent
+    data class ReportCustomRangeSelected(val startMillis: Long?, val endMillis: Long?) : OwnerUiEvent
     data class ReportSearchChanged(val query: String) : OwnerUiEvent
     data class ReportOutletFilterSelected(val outletId: String?) : OwnerUiEvent
     data class ReportDateFilterSelected(val filter: String) : OwnerUiEvent
     data class ReportSpecificDateSelected(val dateMillis: Long?) : OwnerUiEvent
+    data class ReportListCustomRangeSelected(val startMillis: Long?, val endMillis: Long?) : OwnerUiEvent
     data class ReportReviewFilterSelected(val filter: ReportReviewFilter) : OwnerUiEvent
     data class ApproveDailyReport(val reportId: String, val note: String? = null) : OwnerUiEvent
     data class RejectDailyReport(val reportId: String, val reason: String) : OwnerUiEvent

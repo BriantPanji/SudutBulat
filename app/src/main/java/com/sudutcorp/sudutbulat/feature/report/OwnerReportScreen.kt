@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,13 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.R
-import com.sudutcorp.sudutbulat.core.components.SBDatePickerDialog
+import com.sudutcorp.sudutbulat.core.components.REPORT_PERIOD_CUSTOM
+import com.sudutcorp.sudutbulat.core.components.SBDateRangePickerSheet
 import com.sudutcorp.sudutbulat.core.components.SBFilterChipRow
 import com.sudutcorp.sudutbulat.core.components.SBOutletFilterBottomSheet
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
+import com.sudutcorp.sudutbulat.core.components.SBReportPeriodFilterBar
 import com.sudutcorp.sudutbulat.core.components.SBSearchBar
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
+import com.sudutcorp.sudutbulat.core.components.formatCustomDateRangeSummary
 import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.formatDecimal
@@ -105,9 +109,9 @@ fun OwnerReportContent(
     onReportItemClick: (String) -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
-    val periods = remember { listOf("7 Hari" to "7 hari", "30 Hari" to "30 hari", "3 Bulan" to "3 bulan") }
     var showOutletFilterSheet by rememberSaveable { mutableStateOf(false) }
-    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showSummaryRangePicker by rememberSaveable { mutableStateOf(false) }
+    var showListRangePicker by rememberSaveable { mutableStateOf(false) }
     var showExportCsvSheet by rememberSaveable { mutableStateOf(false) }
 
     val filteredReports = remember(
@@ -116,6 +120,8 @@ fun OwnerReportContent(
         uiState.reportOutletFilterId,
         uiState.reportDateFilter,
         uiState.reportSelectedDateMillis,
+        uiState.listCustomStartMillis,
+        uiState.listCustomEndMillis,
         uiState.reportReviewFilter
     ) {
         filterDailyReports(
@@ -124,7 +130,9 @@ fun OwnerReportContent(
             outletFilterId = uiState.reportOutletFilterId,
             dateFilter = uiState.reportDateFilter,
             selectedDateMillis = uiState.reportSelectedDateMillis,
-            reviewFilter = uiState.reportReviewFilter
+            reviewFilter = uiState.reportReviewFilter,
+            customStartMillis = uiState.listCustomStartMillis,
+            customEndMillis = uiState.listCustomEndMillis
         )
     }
 
@@ -179,17 +187,17 @@ fun OwnerReportContent(
         )
 
         if (uiState.reportTabMode == ReportTabMode.SUMMARY) {
-            var selectedBarIndex by rememberSaveable(reportSummary.periodLabel, reportSummary.trendBars.size) {
+            var selectedBarIndex by rememberSaveable(reportSummary.periodLabel, reportSummary.dateRangeText, reportSummary.trendBars.size) {
                 mutableStateOf<Int?>(null)
             }
 
-            SBSegmentedTabs(
-                options = periods.map { it.first },
-                selected = periods.firstOrNull {
-                    it.first.equals(uiState.selectedReportPeriod, ignoreCase = true)
-                }?.first ?: "30 Hari",
-                labelOf = { key -> periods.firstOrNull { it.first == key }?.second ?: key },
-                onSelected = { onEvent(OwnerUiEvent.ReportPeriodSelected(it)) }
+            SBReportPeriodFilterBar(
+                selectedPeriod = uiState.selectedReportPeriod,
+                customStartMillis = uiState.reportCustomStartMillis,
+                customEndMillis = uiState.reportCustomEndMillis,
+                onSelectPreset = { onEvent(OwnerUiEvent.ReportPeriodSelected(it)) },
+                onOpenCustomPicker = { showSummaryRangePicker = true },
+                onClearCustomRange = { onEvent(OwnerUiEvent.ReportCustomRangeSelected(null, null)) }
             )
 
             // Total Omzet Hero
@@ -320,10 +328,14 @@ fun OwnerReportContent(
                             }
                         }
 
+                        val isScrollableChart = reportSummary.trendBars.size > 7
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(132.dp),
+                                .height(132.dp)
+                                .then(
+                                    if (isScrollableChart) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+                                ),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.Bottom
                         ) {
@@ -333,8 +345,7 @@ fun OwnerReportContent(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Bottom,
-                                    modifier = Modifier
-                                        .weight(1f)
+                                    modifier = (if (isScrollableChart) Modifier.width(42.dp) else Modifier.weight(1f))
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { selectedBarIndex = idx }
@@ -485,7 +496,8 @@ fun OwnerReportContent(
                 }
             }
         } else {
-            val hasSelectedDate = uiState.reportSelectedDateMillis != null
+            val hasCustomDateRange = uiState.listCustomStartMillis != null
+            val hasSelectedDate = uiState.reportSelectedDateMillis != null || hasCustomDateRange
             val hasSelectedOutlet = uiState.reportOutletFilterId != null
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -520,7 +532,7 @@ fun OwnerReportContent(
                 }
 
                 Surface(
-                    onClick = { showDatePicker = true },
+                    onClick = { showListRangePicker = true },
                     modifier = Modifier.size(56.dp),
                     shape = RoundedCornerShape(12.dp),
                     color = if (hasSelectedDate) SBColor.Primary_100 else Color.White,
@@ -532,7 +544,7 @@ fun OwnerReportContent(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             painter = painterResource(id = R.drawable.calendar),
-                            contentDescription = "Pilih tanggal laporan",
+                            contentDescription = "Pilih rentang tanggal laporan",
                             tint = if (hasSelectedDate) SBColor.Primary_550 else SBColor.Grey_600,
                             modifier = Modifier.size(22.dp)
                         )
@@ -540,7 +552,7 @@ fun OwnerReportContent(
                 }
             }
 
-            if (selectedOutletFilterName != null || uiState.reportSelectedDateMillis != null) {
+            if (selectedOutletFilterName != null || hasSelectedDate) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -567,7 +579,29 @@ fun OwnerReportContent(
                             border = BorderStroke(1.dp, SBColor.Primary_200)
                         )
                     }
-                    uiState.reportSelectedDateMillis?.let { selectedMillis ->
+                    uiState.listCustomStartMillis?.let { startMs ->
+                        val (rangeLabel, daysCount) = remember(startMs, uiState.listCustomEndMillis) {
+                            formatCustomDateRangeSummary(startMs, uiState.listCustomEndMillis)
+                        }
+                        val chipText = if (daysCount == 1L) "Tanggal: $rangeLabel  ✕" else "$rangeLabel  ✕"
+                        FilterChip(
+                            selected = true,
+                            onClick = { onEvent(OwnerUiEvent.ReportListCustomRangeSelected(null, null)) },
+                            label = {
+                                Text(
+                                    text = chipText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            shape = RoundedCornerShape(9.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SBColor.Primary_100,
+                                selectedLabelColor = SBColor.Primary_550
+                            ),
+                            border = BorderStroke(1.dp, SBColor.Primary_200)
+                        )
+                    } ?: uiState.reportSelectedDateMillis?.let { selectedMillis ->
                         val selectedDateLabel = remember(selectedMillis) { formatUtcDateMillis(selectedMillis) }
                         FilterChip(
                             selected = true,
@@ -599,10 +633,24 @@ fun OwnerReportContent(
                 }
             )
 
+            val listDateOptions = remember {
+                listOf("Semua", "Hari ini", "7 Hari", "30 Hari", "3 Bulan", "6 Bulan", "1 Tahun", REPORT_PERIOD_CUSTOM)
+                    .map { it to it }
+            }
             SBFilterChipRow(
-                options = listOf("Semua", "Hari ini", "7 Hari", "30 Hari", "3 Bulan").map { it to it },
-                selectedKey = if (hasSelectedDate) "" else uiState.reportDateFilter,
-                onSelected = { onEvent(OwnerUiEvent.ReportDateFilterSelected(it)) }
+                options = listDateOptions,
+                selectedKey = when {
+                    hasCustomDateRange -> REPORT_PERIOD_CUSTOM
+                    uiState.reportSelectedDateMillis != null -> ""
+                    else -> uiState.reportDateFilter
+                },
+                onSelected = { chosen ->
+                    if (chosen == REPORT_PERIOD_CUSTOM) {
+                        showListRangePicker = true
+                    } else {
+                        onEvent(OwnerUiEvent.ReportDateFilterSelected(chosen))
+                    }
+                }
             )
 
             Text(
@@ -653,18 +701,36 @@ fun OwnerReportContent(
         )
     }
 
-    if (showDatePicker) {
-        SBDatePickerDialog(
-            initialSelectedDateMillis = uiState.reportSelectedDateMillis,
-            onDismiss = { showDatePicker = false },
-            onConfirm = { dateMillis ->
-                onEvent(OwnerUiEvent.ReportSpecificDateSelected(dateMillis))
-                showDatePicker = false
+    if (showSummaryRangePicker) {
+        SBDateRangePickerSheet(
+            initialStartMillis = uiState.reportCustomStartMillis,
+            initialEndMillis = uiState.reportCustomEndMillis,
+            onDismiss = { showSummaryRangePicker = false },
+            onConfirm = { startMs, endMs ->
+                onEvent(OwnerUiEvent.ReportCustomRangeSelected(startMs, endMs))
+                showSummaryRangePicker = false
             },
             onReset = {
-                onEvent(OwnerUiEvent.ReportSpecificDateSelected(null))
-                showDatePicker = false
+                onEvent(OwnerUiEvent.ReportCustomRangeSelected(null, null))
+                showSummaryRangePicker = false
             }
+        )
+    }
+
+    if (showListRangePicker) {
+        SBDateRangePickerSheet(
+            initialStartMillis = uiState.listCustomStartMillis ?: uiState.reportSelectedDateMillis,
+            initialEndMillis = uiState.listCustomEndMillis ?: uiState.reportSelectedDateMillis,
+            onDismiss = { showListRangePicker = false },
+            onConfirm = { startMs, endMs ->
+                onEvent(OwnerUiEvent.ReportListCustomRangeSelected(startMs, endMs))
+                showListRangePicker = false
+            },
+            onReset = {
+                onEvent(OwnerUiEvent.ReportListCustomRangeSelected(null, null))
+                showListRangePicker = false
+            },
+            title = "Filter Tanggal Laporan"
         )
     }
 
@@ -696,6 +762,8 @@ fun OwnerReportContent(
             exportedByName = uiState.ownerName,
             initialOutletId = uiState.reportOutletFilterId,
             initialPeriodPreset = mapOwnerPeriodLabelToCsvPreset(uiState.selectedReportPeriod),
+            initialCustomStartMillis = uiState.reportCustomStartMillis,
+            initialCustomEndMillis = uiState.reportCustomEndMillis,
             initialReviewFilter = uiState.reportReviewFilter,
             onDismiss = { showExportCsvSheet = false }
         )

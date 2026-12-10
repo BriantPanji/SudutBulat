@@ -2,6 +2,7 @@ package com.sudutcorp.sudutbulat.feature.report
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -21,7 +23,10 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,36 +36,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.components.SBDateRangePickerSheet
 import com.sudutcorp.sudutbulat.core.components.SBDottedDivider
 import com.sudutcorp.sudutbulat.core.components.SBKeyValueRow
+import com.sudutcorp.sudutbulat.core.components.SBReportPeriodFilterBar
 import com.sudutcorp.sudutbulat.core.components.SBSectionCard
-import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.feature.outlet.OutletReportPeriodSummaryUi
 
 @Composable
 internal fun OutletReportSummaryTabContent(
     selectedPeriod: String,
+    customStartMillis: Long?,
+    customEndMillis: Long?,
     summary: OutletReportPeriodSummaryUi,
     onSelectPeriod: (String) -> Unit,
+    onSelectCustomRange: (Long?, Long?) -> Unit,
     onSeeHistoryClick: () -> Unit
 ) {
-    val periods = remember {
-        listOf("7 Hari" to "7 hari", "30 Hari" to "30 hari", "3 Bulan" to "3 bulan")
-    }
-    val activePeriodKey = periods.firstOrNull {
-        it.first.equals(selectedPeriod, ignoreCase = true)
-    }?.first ?: "7 Hari"
+    var showCustomRangePicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SBSegmentedTabs(
-            options = periods.map { it.first },
-            selected = activePeriodKey,
-            labelOf = { key -> periods.firstOrNull { it.first == key }?.second ?: key },
-            onSelected = onSelectPeriod
+        SBReportPeriodFilterBar(
+            selectedPeriod = selectedPeriod,
+            customStartMillis = customStartMillis,
+            customEndMillis = customEndMillis,
+            onSelectPreset = onSelectPeriod,
+            onOpenCustomPicker = { showCustomRangePicker = true },
+            onClearCustomRange = { onSelectCustomRange(null, null) }
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -113,7 +119,7 @@ internal fun OutletReportSummaryTabContent(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Tren penjualan 7 hari terakhir",
+                            text = "Tren penjualan (${summary.periodLabel})",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = SBColor.Grey_700
@@ -134,11 +140,15 @@ internal fun OutletReportSummaryTabContent(
 
                 val bars = summary.trendBars
                 if (bars.isNotEmpty()) {
+                    val isScrollableChart = bars.size > 7
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(132.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .height(132.dp)
+                            .then(
+                                if (isScrollableChart) Modifier.horizontalScroll(rememberScrollState()) else Modifier
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom
                     ) {
                         bars.forEachIndexed { idx, (day, heightFraction) ->
@@ -147,12 +157,13 @@ internal fun OutletReportSummaryTabContent(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Bottom,
-                                modifier = Modifier.fillMaxHeight()
+                                modifier = (if (isScrollableChart) Modifier.width(42.dp) else Modifier.weight(1f))
+                                    .fillMaxHeight()
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .width(28.dp),
+                                        .fillMaxWidth(0.68f),
                                     contentAlignment = Alignment.BottomCenter
                                 ) {
                                     Box(
@@ -168,7 +179,8 @@ internal fun OutletReportSummaryTabContent(
                                     text = day,
                                     fontSize = 11.sp,
                                     fontWeight = if (isTodayBar) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isTodayBar) SBColor.Primary_550 else SBColor.Grey_500
+                                    color = if (isTodayBar) SBColor.Primary_550 else SBColor.Grey_500,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -227,6 +239,22 @@ internal fun OutletReportSummaryTabContent(
                 }
             }
         }
+    }
+
+    if (showCustomRangePicker) {
+        SBDateRangePickerSheet(
+            initialStartMillis = customStartMillis,
+            initialEndMillis = customEndMillis,
+            onDismiss = { showCustomRangePicker = false },
+            onConfirm = { startMs, endMs ->
+                onSelectCustomRange(startMs, endMs)
+                showCustomRangePicker = false
+            },
+            onReset = {
+                onSelectCustomRange(null, null)
+                showCustomRangePicker = false
+            }
+        )
     }
 }
 

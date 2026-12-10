@@ -61,6 +61,8 @@ fun resolvePeriodRange(
         CsvPeriodPreset.DAYS_7 -> today.minusDays(6) to today
         CsvPeriodPreset.DAYS_30 -> today.minusDays(29) to today
         CsvPeriodPreset.MONTHS_3 -> today.minusDays(89) to today
+        CsvPeriodPreset.MONTHS_6 -> today.minusMonths(6).plusDays(1) to today
+        CsvPeriodPreset.YEAR_1 -> today.minusYears(1).plusDays(1) to today
         CsvPeriodPreset.ALL_TIME -> null to null
         CsvPeriodPreset.CUSTOM_RANGE -> {
             // Material3 DatePicker returns UTC midnight millis.

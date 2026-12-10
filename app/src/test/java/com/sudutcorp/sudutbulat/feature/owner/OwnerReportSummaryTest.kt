@@ -18,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Date
 
 class OwnerReportSummaryTest {
@@ -157,5 +158,75 @@ class OwnerReportSummaryTest {
         assertEquals("Dimas Pratama", detail.createdByName)
         assertEquals(4_000L, detail.damagedEstimatedLoss)
         assertEquals(4_000L, detail.damagedLines.first().estimatedLoss)
+    }
+
+    @Test
+    fun buildReportPeriodSummarySupports6MonthsAnd1Year() {
+        val nowMillis = LocalDate.of(2026, 12, 10)
+            .atTime(18, 0)
+            .atZone(jakartaZone)
+            .toInstant()
+            .toEpochMilli()
+
+        val state = OwnerUiState(
+            outlets = listOf(Outlet(id = "o1", name = "Sudirman")),
+            reports = listOf(
+                DailyReport(id = "r_recent", outletId = "o1", date = ts(2026, 11, 15), cashRevenue = 1_000_000L, qrisRevenue = 0L, totalSold = 100),
+                DailyReport(id = "r_5m", outletId = "o1", date = ts(2026, 7, 20), cashRevenue = 500_000L, qrisRevenue = 0L, totalSold = 50),
+                DailyReport(id = "r_9m", outletId = "o1", date = ts(2026, 3, 10), cashRevenue = 700_000L, qrisRevenue = 0L, totalSold = 70),
+                DailyReport(id = "r_old", outletId = "o1", date = ts(2025, 11, 1), cashRevenue = 900_000L, qrisRevenue = 0L, totalSold = 90)
+            ),
+            hasFirestoreSync = true
+        )
+
+        val sixMonths = buildReportPeriodSummary(state, "6 Bulan", nowMillis, jakartaZone)
+        assertEquals("6 bulan", sixMonths.periodLabel)
+        assertEquals(2, sixMonths.reportCount)
+        assertEquals(1_500_000L, sixMonths.totalRevenue)
+        assertEquals(6, sixMonths.trendBars.size)
+
+        val oneYear = buildReportPeriodSummary(state, "1 Tahun", nowMillis, jakartaZone)
+        assertEquals("1 tahun", oneYear.periodLabel)
+        assertEquals(3, oneYear.reportCount)
+        assertEquals(2_200_000L, oneYear.totalRevenue)
+        assertEquals(12, oneYear.trendBars.size)
+    }
+
+    @Test
+    fun buildReportPeriodSummarySupportsCustomRangeAndAutoSwapsDates() {
+        val nowMillis = LocalDate.of(2026, 12, 10)
+            .atTime(18, 0)
+            .atZone(jakartaZone)
+            .toInstant()
+            .toEpochMilli()
+
+        val startUtc = LocalDate.of(2026, 10, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val endUtc = LocalDate.of(2026, 10, 10).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+        val state = OwnerUiState(
+            outlets = listOf(Outlet(id = "o1", name = "Sudirman")),
+            reports = listOf(
+                DailyReport(id = "r_in", outletId = "o1", date = ts(2026, 10, 5), cashRevenue = 1_200_000L, qrisRevenue = 300_000L, totalSold = 150),
+                DailyReport(id = "r_prev", outletId = "o1", date = ts(2026, 9, 25), cashRevenue = 1_000_000L, qrisRevenue = 0L, totalSold = 100),
+                DailyReport(id = "r_out", outletId = "o1", date = ts(2026, 11, 5), cashRevenue = 800_000L, qrisRevenue = 0L, totalSold = 80)
+            ),
+            hasFirestoreSync = true
+        )
+
+        // Pass reversed bounds to verify auto-swap
+        val custom = buildReportPeriodSummary(
+            state = state,
+            period = "Custom",
+            nowMillis = nowMillis,
+            zoneId = jakartaZone,
+            customStartMillis = endUtc,
+            customEndMillis = startUtc
+        )
+
+        assertEquals("10 hari", custom.periodLabel)
+        assertEquals(1, custom.reportCount)
+        assertEquals(1_500_000L, custom.totalRevenue)
+        assertEquals(1, custom.deltaTrend)
+        assertEquals(10, custom.trendBars.size)
     }
 }

@@ -218,6 +218,26 @@ class OutletViewModel(
             is OutletUiEvent.SelectReportSummaryPeriod -> _state.update {
                 recompute(it.copy(selectedReportPeriod = event.period))
             }
+            is OutletUiEvent.SelectReportSummaryCustomRange -> _state.update { current ->
+                val next = if (event.startMillis != null) {
+                    current.copy(
+                        selectedReportPeriod = "Custom",
+                        customReportStartMillis = event.startMillis,
+                        customReportEndMillis = event.endMillis ?: event.startMillis
+                    )
+                } else {
+                    current.copy(
+                        selectedReportPeriod = if (current.selectedReportPeriod.equals("Custom", ignoreCase = true)) {
+                            "7 Hari"
+                        } else {
+                            current.selectedReportPeriod
+                        },
+                        customReportStartMillis = null,
+                        customReportEndMillis = null
+                    )
+                }
+                recompute(next)
+            }
             is OutletUiEvent.OpenCreateDailyReport -> openCreateDailyReport(event.preferredDate)
             is OutletUiEvent.SelectCreateReportDate -> selectCreateReportDate(event.date)
             OutletUiEvent.CloseDailyReportForm -> _state.update {

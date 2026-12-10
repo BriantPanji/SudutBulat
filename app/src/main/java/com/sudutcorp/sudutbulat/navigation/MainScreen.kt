@@ -246,6 +246,8 @@ fun MainScreen(
     val currentReportSummary = remember(
         ownerViewModel,
         ownerUiState.selectedReportPeriod,
+        ownerUiState.reportCustomStartMillis,
+        ownerUiState.reportCustomEndMillis,
         ownerUiState.hasFirestoreSync,
         ownerUiState.outlets,
         ownerUiState.reports,
@@ -255,7 +257,11 @@ fun MainScreen(
         ownerUiState.materials,
         ownerUiState.products
     ) {
-        ownerViewModel?.getReportPeriodSummary(ownerUiState.selectedReportPeriod) ?: defaultReportPeriodSummary()
+        ownerViewModel?.getReportPeriodSummary(
+            period = ownerUiState.selectedReportPeriod,
+            customStartMillis = ownerUiState.reportCustomStartMillis,
+            customEndMillis = ownerUiState.reportCustomEndMillis
+        ) ?: defaultReportPeriodSummary()
     }
 
     val nestedNavController = rememberNavController()
@@ -589,6 +595,8 @@ fun MainScreen(
             val periodSummary = remember(
                 ownerViewModel,
                 activePeriod,
+                ownerUiState.reportCustomStartMillis,
+                ownerUiState.reportCustomEndMillis,
                 ownerUiState.hasFirestoreSync,
                 ownerUiState.outlets,
                 ownerUiState.reports,
@@ -598,7 +606,11 @@ fun MainScreen(
                 ownerUiState.materials,
                 ownerUiState.products
             ) {
-                ownerViewModel?.getReportPeriodSummary(activePeriod) ?: defaultReportPeriodSummary()
+                ownerViewModel?.getReportPeriodSummary(
+                    period = activePeriod,
+                    customStartMillis = ownerUiState.reportCustomStartMillis,
+                    customEndMillis = ownerUiState.reportCustomEndMillis
+                ) ?: defaultReportPeriodSummary()
             }
             val singleReport = remember(ownerUiState, route.reportId) {
                 route.reportId?.let { buildSingleReportDetail(ownerUiState, it) }
@@ -630,8 +642,15 @@ fun MainScreen(
                     reportSummary = periodSummary,
                     singleReport = singleReport,
                     selectedPeriod = activePeriod,
+                    customStartMillis = ownerUiState.reportCustomStartMillis,
+                    customEndMillis = ownerUiState.reportCustomEndMillis,
                     onPeriodSelected = if (route.reportId == null) {
                         { period -> onOwnerEvent(OwnerUiEvent.ReportPeriodSelected(period)) }
+                    } else {
+                        null
+                    },
+                    onCustomRangeSelected = if (route.reportId == null) {
+                        { startMs, endMs -> onOwnerEvent(OwnerUiEvent.ReportCustomRangeSelected(startMs, endMs)) }
                     } else {
                         null
                     },

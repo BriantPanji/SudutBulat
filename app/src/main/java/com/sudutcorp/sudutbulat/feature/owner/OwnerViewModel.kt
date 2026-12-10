@@ -176,8 +176,17 @@ class OwnerViewModel(
     fun getSingleReportDetail(reportId: String): SingleReportDetailUi? =
         buildSingleReportDetail(_state.value, reportId)
 
-    fun getReportPeriodSummary(period: String = _state.value.selectedReportPeriod): ReportPeriodSummaryUi =
-        buildReportPeriodSummary(_state.value, period)
+    fun getReportPeriodSummary(
+        period: String = _state.value.selectedReportPeriod,
+        customStartMillis: Long? = _state.value.reportCustomStartMillis,
+        customEndMillis: Long? = _state.value.reportCustomEndMillis
+    ): ReportPeriodSummaryUi =
+        buildReportPeriodSummary(
+            state = _state.value,
+            period = period,
+            customStartMillis = customStartMillis,
+            customEndMillis = customEndMillis
+        )
 
     fun onEvent(event: OwnerUiEvent) {
         when (event) {
@@ -200,13 +209,62 @@ class OwnerViewModel(
 
             is OwnerUiEvent.ReportTabSelected -> _state.update { it.copy(reportTabMode = event.mode) }
             is OwnerUiEvent.ReportPeriodSelected -> _state.update { it.copy(selectedReportPeriod = event.period) }
+            is OwnerUiEvent.ReportCustomRangeSelected -> _state.update { current ->
+                if (event.startMillis != null) {
+                    current.copy(
+                        selectedReportPeriod = "Custom",
+                        reportCustomStartMillis = event.startMillis,
+                        reportCustomEndMillis = event.endMillis ?: event.startMillis
+                    )
+                } else {
+                    current.copy(
+                        selectedReportPeriod = if (current.selectedReportPeriod.equals("Custom", ignoreCase = true)) {
+                            "30 Hari"
+                        } else {
+                            current.selectedReportPeriod
+                        },
+                        reportCustomStartMillis = null,
+                        reportCustomEndMillis = null
+                    )
+                }
+            }
             is OwnerUiEvent.ReportSearchChanged -> _state.update { it.copy(reportSearchQuery = event.query) }
             is OwnerUiEvent.ReportOutletFilterSelected -> _state.update { it.copy(reportOutletFilterId = event.outletId) }
             is OwnerUiEvent.ReportDateFilterSelected -> _state.update {
-                it.copy(reportDateFilter = event.filter, reportSelectedDateMillis = null)
+                it.copy(
+                    reportDateFilter = event.filter,
+                    reportSelectedDateMillis = null,
+                    listCustomStartMillis = null,
+                    listCustomEndMillis = null
+                )
             }
             is OwnerUiEvent.ReportSpecificDateSelected -> _state.update {
-                it.copy(reportSelectedDateMillis = event.dateMillis)
+                it.copy(
+                    reportSelectedDateMillis = event.dateMillis,
+                    listCustomStartMillis = null,
+                    listCustomEndMillis = null
+                )
+            }
+            is OwnerUiEvent.ReportListCustomRangeSelected -> _state.update { current ->
+                if (event.startMillis != null) {
+                    current.copy(
+                        reportDateFilter = "Custom",
+                        reportSelectedDateMillis = null,
+                        listCustomStartMillis = event.startMillis,
+                        listCustomEndMillis = event.endMillis ?: event.startMillis
+                    )
+                } else {
+                    current.copy(
+                        reportDateFilter = if (current.reportDateFilter.equals("Custom", ignoreCase = true)) {
+                            "Semua"
+                        } else {
+                            current.reportDateFilter
+                        },
+                        reportSelectedDateMillis = null,
+                        listCustomStartMillis = null,
+                        listCustomEndMillis = null
+                    )
+                }
             }
             is OwnerUiEvent.ReportReviewFilterSelected -> _state.update {
                 it.copy(reportReviewFilter = event.filter)

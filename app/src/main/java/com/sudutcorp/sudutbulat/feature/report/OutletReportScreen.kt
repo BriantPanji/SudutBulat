@@ -49,10 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.components.SBDateRangePickerSheet
 import com.sudutcorp.sudutbulat.core.components.SBFilterChipRow
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
 import com.sudutcorp.sudutbulat.core.components.SBSearchBar
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
+import com.sudutcorp.sudutbulat.core.components.formatCustomDateRangeSummary
 import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.buildInitials
@@ -65,6 +67,10 @@ import com.sudutcorp.sudutbulat.feature.outlet.OutletUiEvent
 import com.sudutcorp.sudutbulat.feature.outlet.OutletUiState
 import com.sudutcorp.sudutbulat.feature.outlet.ReportDateCandidateUi
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
@@ -86,6 +92,9 @@ fun OutletReportScreen(
 
     var historySearchQuery by rememberSaveable { mutableStateOf("") }
     var historyFilterName by rememberSaveable { mutableStateOf(OutletReportHistoryFilter.ALL.name) }
+    var historyCustomStartMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var historyCustomEndMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showHistoryRangePicker by rememberSaveable { mutableStateOf(false) }
     var detailReportId by rememberSaveable { mutableStateOf<String?>(null) }
     var showExportCsvSheet by rememberSaveable { mutableStateOf(false) }
     var exportSingleReportId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -120,22 +129,44 @@ fun OutletReportScreen(
             OutletReportHistoryFilter.ALL.name to "Semua (${uiState.reportHistoryItems.size})",
             OutletReportHistoryFilter.EDITABLE.name to "Bisa Diedit ($editableCount)",
             OutletReportHistoryFilter.DAYS_7.name to "7 Hari",
-            OutletReportHistoryFilter.DAYS_30.name to "30 Hari"
+            OutletReportHistoryFilter.DAYS_30.name to "30 Hari",
+            OutletReportHistoryFilter.MONTHS_3.name to "3 Bulan",
+            OutletReportHistoryFilter.MONTHS_6.name to "6 Bulan",
+            OutletReportHistoryFilter.YEAR_1.name to "1 Tahun",
+            OutletReportHistoryFilter.CUSTOM.name to "Custom"
         )
     }
 
     val filteredHistoryItems = remember(
         uiState.reportHistoryItems,
         selectedHistoryFilter,
+        historyCustomStartMillis,
+        historyCustomEndMillis,
         historySearchQuery
     ) {
         val q = historySearchQuery.trim().lowercase(Locale.ROOT)
+        val zoneId = ZoneId.systemDefault()
+        val today = LocalDate.now(zoneId)
+        val customRange: Pair<LocalDate, LocalDate>? = historyCustomStartMillis?.let { startMs ->
+            val s = Instant.ofEpochMilli(startMs).atZone(ZoneOffset.UTC).toLocalDate()
+            val e = Instant.ofEpochMilli(historyCustomEndMillis ?: startMs).atZone(ZoneOffset.UTC).toLocalDate()
+            if (s.isAfter(e)) e to s else s to e
+        }
         uiState.reportHistoryItems.filter { item ->
+            val itemDate = Instant.ofEpochMilli(item.dateMillis).atZone(zoneId).toLocalDate()
             val matchesFilter = when (selectedHistoryFilter) {
                 OutletReportHistoryFilter.ALL -> true
                 OutletReportHistoryFilter.EDITABLE -> item.isEditable
                 OutletReportHistoryFilter.DAYS_7 -> item.daysAgo in 0..6
                 OutletReportHistoryFilter.DAYS_30 -> item.daysAgo in 0..29
+                OutletReportHistoryFilter.MONTHS_3 -> item.daysAgo in 0..89
+                OutletReportHistoryFilter.MONTHS_6 ->
+                    !itemDate.isBefore(today.minusMonths(6L).plusDays(1L)) && !itemDate.isAfter(today)
+                OutletReportHistoryFilter.YEAR_1 ->
+                    !itemDate.isBefore(today.minusYears(1L).plusDays(1L)) && !itemDate.isAfter(today)
+                OutletReportHistoryFilter.CUSTOM -> customRange?.let { (start, end) ->
+                    !itemDate.isBefore(start) && !itemDate.isAfter(end)
+                } ?: true
             }
             if (!matchesFilter) return@filter false
             if (q.isBlank()) return@filter true
@@ -211,8 +242,13 @@ fun OutletReportScreen(
             item(key = "report_summary_content", contentType = "summary_content") {
                 OutletReportSummaryTabContent(
                     selectedPeriod = uiState.selectedReportPeriod,
+                    customStartMillis = uiState.customReportStartMillis,
+                    customEndMillis = uiState.customReportEndMillis,
                     summary = uiState.reportPeriodSummary,
                     onSelectPeriod = { onEvent(OutletUiEvent.SelectReportSummaryPeriod(it)) },
+                    onSelectCustomRange = { startMs, endMs ->
+                        onEvent(OutletUiEvent.SelectReportSummaryCustomRange(startMs, endMs))
+                    },
                     onSeeHistoryClick = {
                         onEvent(OutletUiEvent.SelectReportTab(OutletReportTabMode.HISTORY))
                     }
@@ -231,8 +267,66 @@ fun OutletReportScreen(
                 SBFilterChipRow(
                     options = historyChipOptions,
                     selectedKey = selectedHistoryFilter.name,
-                    onSelected = { historyFilterName = it }
+                    onSelected = { key ->
+                        if (key == OutletReportHistoryFilter.CUSTOM.name) {
+                            showHistoryRangePicker = true
+                        } else {
+                            historyFilterName = key
+                            historyCustomStartMillis = null
+                            historyCustomEndMillis = null
+                        }
+                    }
                 )
+            }
+
+            if (selectedHistoryFilter == OutletReportHistoryFilter.CUSTOM && historyCustomStartMillis != null) {
+                item(key = "report_history_custom_banner", contentType = "history_custom_banner") {
+                    val startMs = historyCustomStartMillis!!
+                    val (rangeLabel, daysCount) = remember(startMs, historyCustomEndMillis) {
+                        formatCustomDateRangeSummary(startMs, historyCustomEndMillis)
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showHistoryRangePicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = SBColor.Primary_100.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, SBColor.Primary_200)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.calendar),
+                                    contentDescription = null,
+                                    tint = SBColor.Primary_550,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "$rangeLabel ($daysCount hari)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = SBColor.Primary_600
+                                )
+                            }
+                            Text(
+                                text = "Ubah",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SBColor.Primary_550
+                            )
+                        }
+                    }
+                }
             }
 
             item(key = "report_history_toolbar", contentType = "history_toolbar") {
@@ -259,6 +353,8 @@ fun OutletReportScreen(
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable {
                                     historyFilterName = OutletReportHistoryFilter.ALL.name
+                                    historyCustomStartMillis = null
+                                    historyCustomEndMillis = null
                                     historySearchQuery = ""
                                 }
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -383,12 +479,35 @@ fun OutletReportScreen(
             exportedByName = uiState.staffName,
             initialOutletId = uiState.assignedOutlet?.id,
             initialPeriodPreset = mapOwnerPeriodLabelToCsvPreset(uiState.selectedReportPeriod),
+            initialCustomStartMillis = uiState.customReportStartMillis,
+            initialCustomEndMillis = uiState.customReportEndMillis,
             singleReportId = exportSingleReportId,
             lockedOutletName = eyebrow.substringBefore(" •"),
             onDismiss = {
                 showExportCsvSheet = false
                 exportSingleReportId = null
             }
+        )
+    }
+
+    if (showHistoryRangePicker) {
+        SBDateRangePickerSheet(
+            initialStartMillis = historyCustomStartMillis,
+            initialEndMillis = historyCustomEndMillis,
+            onDismiss = { showHistoryRangePicker = false },
+            onConfirm = { startMs, endMs ->
+                historyCustomStartMillis = startMs
+                historyCustomEndMillis = endMs
+                historyFilterName = OutletReportHistoryFilter.CUSTOM.name
+                showHistoryRangePicker = false
+            },
+            onReset = {
+                historyCustomStartMillis = null
+                historyCustomEndMillis = null
+                historyFilterName = OutletReportHistoryFilter.ALL.name
+                showHistoryRangePicker = false
+            },
+            title = "Filter Riwayat Laporan"
         )
     }
 

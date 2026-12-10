@@ -15,6 +15,8 @@ enum class CsvPeriodPreset(val label: String, val shortLabel: String) {
     DAYS_7("7 Hari Terakhir", "7 hari"),
     DAYS_30("30 Hari Terakhir", "30 hari"),
     MONTHS_3("3 Bulan Terakhir", "3 bulan"),
+    MONTHS_6("6 Bulan Terakhir", "6 bulan"),
+    YEAR_1("1 Tahun Terakhir", "1 tahun"),
     ALL_TIME("Semua Waktu", "Semua"),
     CUSTOM_RANGE("Rentang Custom", "Custom")
 }

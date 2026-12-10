@@ -138,4 +138,60 @@ class ReportDateFilterTest {
 
         assertEquals(listOf("today", "five_days"), sevenDays.map { it.id })
     }
+
+    @Test
+    fun `6 month, 1 year, and custom date range filters work accurately`() {
+        val nowMillis = LocalDate.of(2026, 12, 10)
+            .atTime(12, 0)
+            .atZone(jakartaZone)
+            .toInstant()
+            .toEpochMilli()
+
+        fun jakartaMillis(y: Int, m: Int, d: Int, h: Int = 10): Long =
+            LocalDate.of(y, m, d).atTime(h, 0).atZone(jakartaZone).toInstant().toEpochMilli()
+
+        val items = listOf(
+            report("nov", dateMillis = jakartaMillis(2026, 11, 20, 1)),
+            report("jul", dateMillis = jakartaMillis(2026, 7, 1)),
+            report("feb", dateMillis = jakartaMillis(2026, 2, 15)),
+            report("old_2025", dateMillis = jakartaMillis(2025, 11, 1))
+        )
+
+        val sixMonths = filterDailyReports(
+            items = items,
+            searchQuery = "",
+            outletFilterId = null,
+            dateFilter = "6 Bulan",
+            selectedDateMillis = null,
+            nowMillis = nowMillis,
+            zoneId = jakartaZone
+        )
+        assertEquals(listOf("nov", "jul"), sixMonths.map { it.id })
+
+        val oneYear = filterDailyReports(
+            items = items,
+            searchQuery = "",
+            outletFilterId = null,
+            dateFilter = "1 Tahun",
+            selectedDateMillis = null,
+            nowMillis = nowMillis,
+            zoneId = jakartaZone
+        )
+        assertEquals(listOf("nov", "jul", "feb"), oneYear.map { it.id })
+
+        val startUtc = LocalDate.of(2026, 2, 1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val endUtc = LocalDate.of(2026, 7, 31).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val custom = filterDailyReports(
+            items = items,
+            searchQuery = "",
+            outletFilterId = null,
+            dateFilter = "Custom",
+            selectedDateMillis = null,
+            nowMillis = nowMillis,
+            zoneId = jakartaZone,
+            customStartMillis = startUtc,
+            customEndMillis = endUtc
+        )
+        assertEquals(listOf("jul", "feb"), custom.map { it.id })
+    }
 }

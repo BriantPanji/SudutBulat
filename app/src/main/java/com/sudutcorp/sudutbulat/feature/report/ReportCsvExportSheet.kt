@@ -119,6 +119,8 @@ fun ReportCsvExportSheet(
     modifier: Modifier = Modifier,
     initialOutletId: String? = null,
     initialPeriodPreset: CsvPeriodPreset = CsvPeriodPreset.DAYS_30,
+    initialCustomStartMillis: Long? = null,
+    initialCustomEndMillis: Long? = null,
     initialReviewFilter: ReportReviewFilter = ReportReviewFilter.ALL,
     singleReportId: String? = null,
     lockedOutletName: String? = null
@@ -130,8 +132,8 @@ fun ReportCsvExportSheet(
 
     var selectedOutletId by rememberSaveable(initialOutletId) { mutableStateOf(initialOutletId) }
     var periodPresetName by rememberSaveable(initialPeriodPreset) { mutableStateOf(initialPeriodPreset.name) }
-    var customStartMillis by rememberSaveable { mutableStateOf<Long?>(null) }
-    var customEndMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    var customStartMillis by rememberSaveable(initialCustomStartMillis) { mutableStateOf(initialCustomStartMillis) }
+    var customEndMillis by rememberSaveable(initialCustomEndMillis) { mutableStateOf(initialCustomEndMillis) }
     var reviewFilterName by rememberSaveable(initialReviewFilter) { mutableStateOf(initialReviewFilter.name) }
     var formatName by rememberSaveable { mutableStateOf(CsvExportFormat.COMPLETE.name) }
     var delimiterName by rememberSaveable { mutableStateOf(CsvDelimiter.COMMA.name) }
@@ -664,5 +666,8 @@ private fun DateSelectorBox(
 fun mapOwnerPeriodLabelToCsvPreset(period: String): CsvPeriodPreset = when {
     period.equals("7 Hari", ignoreCase = true) -> CsvPeriodPreset.DAYS_7
     period.equals("3 Bulan", ignoreCase = true) -> CsvPeriodPreset.MONTHS_3
+    period.equals("6 Bulan", ignoreCase = true) -> CsvPeriodPreset.MONTHS_6
+    period.equals("1 Tahun", ignoreCase = true) -> CsvPeriodPreset.YEAR_1
+    period.equals("Custom", ignoreCase = true) -> CsvPeriodPreset.CUSTOM_RANGE
     else -> CsvPeriodPreset.DAYS_30
 }

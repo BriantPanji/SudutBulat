@@ -8,8 +8,11 @@ import com.sudutcorp.sudutbulat.data.model.ReportReviewStatus
 import com.sudutcorp.sudutbulat.data.model.UnitType
 import java.text.SimpleDateFormat
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
@@ -72,7 +75,9 @@ fun buildReportPeriodSummary(
     state: OwnerUiState,
     period: String,
     nowMillis: Long = System.currentTimeMillis(),
-    zoneId: ZoneId = ZoneId.systemDefault()
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    customStartMillis: Long? = state.reportCustomStartMillis,
+    customEndMillis: Long? = state.reportCustomEndMillis
 ): ReportPeriodSummaryUi {
     val activeOutlets = if (state.hasFirestoreSync) state.outlets else state.outlets.ifEmpty { defaultSeededOutlets() }
     val activeReports = if (state.hasFirestoreSync) state.reports else state.reports.ifEmpty { defaultSeededReports() }
@@ -84,20 +89,59 @@ fun buildReportPeriodSummary(
     val productMap = activeProducts.associateBy { it.id }
 
     val todayDate = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
-    val (periodLabel, windowDays) = when {
-        period.equals("7 Hari", ignoreCase = true) -> "7 hari" to 7L
-        period.equals("3 Bulan", ignoreCase = true) -> "3 bulan" to 90L
-        else -> "30 hari" to 30L
+    val isCustomRange = period.equals("Custom", ignoreCase = true) && customStartMillis != null
+
+    val periodLabel: String
+    val startDate: LocalDate
+    val endDate: LocalDate
+    if (isCustomRange) {
+        val rawStart = Instant.ofEpochMilli(customStartMillis).atZone(ZoneOffset.UTC).toLocalDate()
+        val rawEnd = Instant.ofEpochMilli(customEndMillis ?: customStartMillis).atZone(ZoneOffset.UTC).toLocalDate()
+        if (rawStart.isAfter(rawEnd)) {
+            startDate = rawEnd
+            endDate = rawStart
+        } else {
+            startDate = rawStart
+            endDate = rawEnd
+        }
+        val days = (ChronoUnit.DAYS.between(startDate, endDate) + 1L).coerceAtLeast(1L)
+        periodLabel = if (days == 1L) "1 hari" else "$days hari"
+    } else {
+        endDate = todayDate
+        when {
+            period.equals("7 Hari", ignoreCase = true) -> {
+                periodLabel = "7 hari"
+                startDate = todayDate.minusDays(6L)
+            }
+            period.equals("3 Bulan", ignoreCase = true) -> {
+                periodLabel = "3 bulan"
+                startDate = todayDate.minusDays(89L)
+            }
+            period.equals("6 Bulan", ignoreCase = true) -> {
+                periodLabel = "6 bulan"
+                startDate = todayDate.minusMonths(6L).plusDays(1L)
+            }
+            period.equals("1 Tahun", ignoreCase = true) -> {
+                periodLabel = "1 tahun"
+                startDate = todayDate.minusYears(1L).plusDays(1L)
+            }
+            else -> {
+                periodLabel = "30 hari"
+                startDate = todayDate.minusDays(29L)
+            }
+        }
     }
 
-    val startDate = todayDate.minusDays(windowDays - 1L)
+    val spanDays = (ChronoUnit.DAYS.between(startDate, endDate) + 1L).coerceAtLeast(1L)
     val prevEndDate = startDate.minusDays(1L)
-    val prevStartDate = prevEndDate.minusDays(windowDays - 1L)
+    val prevStartDate = prevEndDate.minusDays(spanDays - 1L)
 
-    val dateRangeText = if (startDate.year == todayDate.year) {
-        "${startDate.format(SHORT_DATE_FORMATTER)} – ${todayDate.format(REPORT_DATE_CHIP_FORMATTER)}"
-    } else {
-        "${startDate.format(REPORT_DATE_CHIP_FORMATTER)} – ${todayDate.format(REPORT_DATE_CHIP_FORMATTER)}"
+    val dateRangeText = when {
+        startDate == endDate -> startDate.format(REPORT_DATE_CHIP_FORMATTER)
+        startDate.year == endDate.year ->
+            "${startDate.format(SHORT_DATE_FORMATTER)} – ${endDate.format(REPORT_DATE_CHIP_FORMATTER)}"
+        else ->
+            "${startDate.format(REPORT_DATE_CHIP_FORMATTER)} – ${endDate.format(REPORT_DATE_CHIP_FORMATTER)}"
     }
 
     val reportsWithDate = activeReports.map { report ->
@@ -106,7 +150,7 @@ fun buildReportPeriodSummary(
     }
 
     val periodReports = reportsWithDate.filter { (_, date) ->
-        !date.isBefore(startDate) && !date.isAfter(todayDate)
+        !date.isBefore(startDate) && !date.isAfter(endDate)
     }
     val prevReports = reportsWithDate.filter { (_, date) ->
         !date.isBefore(prevStartDate) && !date.isAfter(prevEndDate)
@@ -159,48 +203,134 @@ fun buildReportPeriodSummary(
         .mapValues { (_, list) -> list.sumOf { it.first.totalRevenue } }
 
     data class RawBucket(val label: String, val detailLabel: String, val revenue: Long, val isLatest: Boolean)
-    val rawBuckets: List<RawBucket> = when (windowDays) {
-        7L -> (0L until 7L).map { offset ->
+
+    fun buildMonthlyBuckets(monthCount: Int): List<RawBucket> {
+        val endMonth = YearMonth.from(endDate)
+        val firstMonth = endMonth.minusMonths((monthCount - 1).toLong())
+        return (0 until monthCount).map { offset ->
+            val ym = firstMonth.plusMonths(offset.toLong())
+            val mStart = ym.atDay(1)
+            val mEnd = ym.atEndOfMonth()
+            val rev = periodReports
+                .filter { (_, d) -> !d.isBefore(mStart) && !d.isAfter(mEnd) }
+                .sumOf { it.first.totalRevenue }
+            val monthLabel = mStart.format(SHORT_MONTH_FORMATTER)
+            RawBucket(
+                label = monthLabel,
+                detailLabel = "$monthLabel ${ym.year}",
+                revenue = rev,
+                isLatest = offset == monthCount - 1
+            )
+        }
+    }
+
+    val rawBuckets: List<RawBucket> = when {
+        !isCustomRange && period.equals("7 Hari", ignoreCase = true) -> (0L until 7L).map { offset ->
             val d = startDate.plusDays(offset)
             val rev = revenueByDate[d] ?: 0L
             RawBucket(
                 label = d.format(SHORT_DAY_FORMATTER).take(3),
                 detailLabel = d.format(SHORT_DATE_FORMATTER),
                 revenue = rev,
-                isLatest = d == todayDate
+                isLatest = d == endDate
             )
         }
-        90L -> {
-            val startMonth = todayDate.withDayOfMonth(1).minusMonths(2)
-            (0L until 3L).map { offset ->
-                val mStart = startMonth.plusMonths(offset)
-                val mEnd = mStart.plusMonths(1).minusDays(1)
+        !isCustomRange && period.equals("3 Bulan", ignoreCase = true) -> buildMonthlyBuckets(3)
+        !isCustomRange && period.equals("6 Bulan", ignoreCase = true) -> buildMonthlyBuckets(6)
+        !isCustomRange && period.equals("1 Tahun", ignoreCase = true) -> buildMonthlyBuckets(12)
+        !isCustomRange -> (0 until 6).map { idx ->
+            val bStart = startDate.plusDays(idx * 5L)
+            val bEnd = if (idx == 5) endDate else bStart.plusDays(4L)
+            val rev = periodReports
+                .filter { (_, d) -> !d.isBefore(bStart) && !d.isAfter(bEnd) }
+                .sumOf { it.first.totalRevenue }
+            RawBucket(
+                label = bStart.format(DAY_MONTH_NUM_FORMATTER),
+                detailLabel = "${bStart.format(SHORT_DATE_FORMATTER)} – ${bEnd.format(SHORT_DATE_FORMATTER)}",
+                revenue = rev,
+                isLatest = idx == 5
+            )
+        }
+        spanDays <= 14L -> (0L until spanDays).map { offset ->
+            val d = startDate.plusDays(offset)
+            val rev = revenueByDate[d] ?: 0L
+            RawBucket(
+                label = if (spanDays <= 7L) d.format(SHORT_DAY_FORMATTER).take(3) else d.format(DAY_MONTH_NUM_FORMATTER),
+                detailLabel = d.format(SHORT_DATE_FORMATTER),
+                revenue = rev,
+                isLatest = d == endDate
+            )
+        }
+        spanDays <= 60L -> {
+            val bucketCount = if (spanDays <= 35L) 6 else 8
+            val step = (spanDays + bucketCount - 1L) / bucketCount
+            val list = mutableListOf<RawBucket>()
+            var cursor = startDate
+            while (!cursor.isAfter(endDate)) {
+                val bEnd = minOf(cursor.plusDays(step - 1L), endDate)
+                val rev = periodReports
+                    .filter { (_, d) -> !d.isBefore(cursor) && !d.isAfter(bEnd) }
+                    .sumOf { it.first.totalRevenue }
+                list += RawBucket(
+                    label = cursor.format(DAY_MONTH_NUM_FORMATTER),
+                    detailLabel = if (cursor == bEnd) {
+                        cursor.format(SHORT_DATE_FORMATTER)
+                    } else {
+                        "${cursor.format(SHORT_DATE_FORMATTER)} – ${bEnd.format(SHORT_DATE_FORMATTER)}"
+                    },
+                    revenue = rev,
+                    isLatest = bEnd == endDate
+                )
+                cursor = bEnd.plusDays(1L)
+            }
+            list
+        }
+        spanDays <= 400L -> {
+            val startYm = YearMonth.from(startDate)
+            val endYm = YearMonth.from(endDate)
+            val months = mutableListOf<YearMonth>()
+            var ym = startYm
+            while (!ym.isAfter(endYm)) {
+                months += ym
+                ym = ym.plusMonths(1)
+            }
+            months.mapIndexed { idx, curYm ->
+                val mStart = maxOf(curYm.atDay(1), startDate)
+                val mEnd = minOf(curYm.atEndOfMonth(), endDate)
                 val rev = periodReports
                     .filter { (_, d) -> !d.isBefore(mStart) && !d.isAfter(mEnd) }
                     .sumOf { it.first.totalRevenue }
-                val monthLabel = mStart.format(SHORT_MONTH_FORMATTER)
+                val monthLabel = curYm.atDay(1).format(SHORT_MONTH_FORMATTER)
                 RawBucket(
                     label = monthLabel,
-                    detailLabel = "$monthLabel ${mStart.year}",
+                    detailLabel = "$monthLabel ${curYm.year}",
                     revenue = rev,
-                    isLatest = offset == 2L
+                    isLatest = idx == months.lastIndex
                 )
             }
         }
         else -> {
-            (0 until 6).map { idx ->
-                val bStart = startDate.plusDays(idx * 5L)
-                val bEnd = if (idx == 5) todayDate else bStart.plusDays(4L)
+            // Multi-year custom range: group by calendar quarter
+            val list = mutableListOf<RawBucket>()
+            var qStart = LocalDate.of(startDate.year, ((startDate.monthValue - 1) / 3) * 3 + 1, 1)
+            while (!qStart.isAfter(endDate)) {
+                val qEnd = qStart.plusMonths(3).minusDays(1)
+                val clampedStart = maxOf(qStart, startDate)
+                val clampedEnd = minOf(qEnd, endDate)
                 val rev = periodReports
-                    .filter { (_, d) -> !d.isBefore(bStart) && !d.isAfter(bEnd) }
+                    .filter { (_, d) -> !d.isBefore(clampedStart) && !d.isAfter(clampedEnd) }
                     .sumOf { it.first.totalRevenue }
-                RawBucket(
-                    label = bStart.format(DAY_MONTH_NUM_FORMATTER),
-                    detailLabel = "${bStart.format(SHORT_DATE_FORMATTER)} – ${bEnd.format(SHORT_DATE_FORMATTER)}",
+                val quarter = ((qStart.monthValue - 1) / 3) + 1
+                val shortYr = qStart.year % 100
+                list += RawBucket(
+                    label = "Q$quarter '${String.format(Locale.US, "%02d", shortYr)}",
+                    detailLabel = "Kuartal $quarter ${qStart.year}",
                     revenue = rev,
-                    isLatest = idx == 5
+                    isLatest = !qEnd.isBefore(endDate)
                 )
+                qStart = qStart.plusMonths(3)
             }
+            list
         }
     }
 
@@ -328,12 +458,20 @@ fun filterDailyReports(
     selectedDateMillis: Long?,
     reviewFilter: ReportReviewFilter = ReportReviewFilter.ALL,
     nowMillis: Long = System.currentTimeMillis(),
-    zoneId: ZoneId = ZoneId.systemDefault()
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    customStartMillis: Long? = null,
+    customEndMillis: Long? = null
 ): List<DailyReportListItemUi> {
     val dayMillis = 86_400_000L
     val query = searchQuery.trim().lowercase(Locale.ROOT)
+    val todayDate = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
     val selectedLocalDate = selectedDateMillis?.let {
         Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+    }
+    val customRange: Pair<LocalDate, LocalDate>? = customStartMillis?.let { startMs ->
+        val s = Instant.ofEpochMilli(startMs).atZone(ZoneOffset.UTC).toLocalDate()
+        val e = Instant.ofEpochMilli(customEndMillis ?: startMs).atZone(ZoneOffset.UTC).toLocalDate()
+        if (s.isAfter(e)) e to s else s to e
     }
 
     return items.filter { item ->
@@ -344,16 +482,21 @@ fun filterDailyReports(
             ReportReviewFilter.REJECTED -> item.reviewStatus == ReportReviewStatus.REJECTED
             ReportReviewFilter.APPROVED -> item.reviewStatus == ReportReviewStatus.APPROVED
         }
-        val matchesDate = if (selectedLocalDate != null) {
-            Instant.ofEpochMilli(item.dateMillis).atZone(zoneId).toLocalDate() == selectedLocalDate
-        } else {
-            val ageMillis = (nowMillis - item.dateMillis).coerceAtLeast(0L)
-            when (dateFilter) {
-                "Hari ini" -> ageMillis <= dayMillis
-                "7 Hari" -> ageMillis <= 7L * dayMillis
-                "30 Hari" -> ageMillis <= 30L * dayMillis
-                "3 Bulan" -> ageMillis <= 90L * dayMillis
-                else -> true
+        val reportDate = Instant.ofEpochMilli(item.dateMillis).atZone(zoneId).toLocalDate()
+        val matchesDate = when {
+            customRange != null -> !reportDate.isBefore(customRange.first) && !reportDate.isAfter(customRange.second)
+            selectedLocalDate != null -> reportDate == selectedLocalDate
+            else -> {
+                val ageMillis = (nowMillis - item.dateMillis).coerceAtLeast(0L)
+                when (dateFilter) {
+                    "Hari ini" -> ageMillis <= dayMillis
+                    "7 Hari" -> ageMillis <= 7L * dayMillis
+                    "30 Hari" -> ageMillis <= 30L * dayMillis
+                    "3 Bulan" -> ageMillis <= 90L * dayMillis
+                    "6 Bulan" -> !reportDate.isBefore(todayDate.minusMonths(6L).plusDays(1L)) && !reportDate.isAfter(todayDate)
+                    "1 Tahun" -> !reportDate.isBefore(todayDate.minusYears(1L).plusDays(1L)) && !reportDate.isAfter(todayDate)
+                    else -> true
+                }
             }
         }
         val matchesQuery = query.isBlank() || item.outletName.lowercase(Locale.ROOT).contains(query)

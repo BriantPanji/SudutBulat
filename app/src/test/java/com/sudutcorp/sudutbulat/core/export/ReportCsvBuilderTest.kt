@@ -194,4 +194,27 @@ class ReportCsvBuilderTest {
         assertTrue(recap.content.contains("Outlet Sudirman"))
         assertTrue(recap.content.contains("TOTAL KESELURUHAN,3,240"))
     }
+
+    @Test
+    fun resolvePeriodRange_supports6MonthsAnd1Year() {
+        val (s6, e6) = resolvePeriodRange(
+            preset = CsvPeriodPreset.MONTHS_6,
+            customStartMillis = null,
+            customEndMillis = null,
+            nowMillis = nowMillis,
+            zoneId = utc
+        )
+        assertEquals(LocalDate.of(2026, 6, 11), s6)
+        assertEquals(LocalDate.of(2026, 12, 10), e6)
+
+        val (s1y, e1y) = resolvePeriodRange(
+            preset = CsvPeriodPreset.YEAR_1,
+            customStartMillis = null,
+            customEndMillis = null,
+            nowMillis = nowMillis,
+            zoneId = utc
+        )
+        assertEquals(LocalDate.of(2025, 12, 11), s1y)
+        assertEquals(LocalDate.of(2026, 12, 10), e1y)
+    }
 }
