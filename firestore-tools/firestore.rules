@@ -59,9 +59,18 @@ service cloud.firestore {
         );
     }
 
-    function hasNoPrivilegedUserFieldChanges() {
-      return !request.resource.data.diff(resource.data).affectedKeys()
-        .hasAny(['role', 'is_active', 'outlet_id', 'uid', 'email']);
+    function hasValidUserProfileFields() {
+      let data = request.resource.data;
+      return data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 100
+        && (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 20))
+        && (!('photo_url' in data) || data.photo_url == null || data.photo_url is string);
+    }
+
+    function isSelfProfileUpdateOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['name', 'phone', 'photo_url']);
     }
 
     // Legacy login code lookup: closed
@@ -101,8 +110,8 @@ service cloud.firestore {
           || resource.data.uid == request.auth.uid
         );
       allow create: if isOwner();
-      allow update: if isOwner()
-        || (isSelfUserDoc(userId) && hasNoPrivilegedUserFieldChanges());
+      allow update: if (isOwner() && hasValidUserProfileFields())
+        || (isSelfUserDoc(userId) && isSelfProfileUpdateOnly() && hasValidUserProfileFields());
       allow delete: if false;
     }
 

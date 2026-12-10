@@ -220,4 +220,23 @@ open class UserRemoteDataSource(
             SetOptions.merge()
         ).await()
     }
+
+    open suspend fun updateUserProfile(
+        userId: String,
+        name: String,
+        phone: String?
+    ): Result<Unit> = runCatching {
+        require(userId.isNotBlank()) { "User ID tidak boleh kosong saat memperbarui profil." }
+        val cleanName = name.trim()
+        require(cleanName.isNotBlank()) { "Nama lengkap wajib diisi." }
+        val cleanPhone = phone?.trim()?.takeIf { it.isNotBlank() }
+        val col = usersCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        col.document(userId).set(
+            mapOf(
+                "name" to cleanName,
+                "phone" to cleanPhone
+            ),
+            SetOptions.merge()
+        ).await()
+    }
 }

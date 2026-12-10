@@ -26,6 +26,7 @@ data class ProfileIdentityUi(
     val userId: String,
     val displayName: String,
     val email: String,
+    val phone: String? = null,
     val roleLabel: String,
     val initials: String,
     val photoUrl: String?,
@@ -42,6 +43,20 @@ data class ChangePasswordUiState(
     val errorMessage: String? = null
 )
 
+data class EditProfileUiState(
+    val isSheetVisible: Boolean = false,
+    val userId: String = "",
+    val name: String = "",
+    val phone: String = "",
+    val initialName: String = "",
+    val initialPhone: String = "",
+    val isSubmitting: Boolean = false,
+    val errorMessage: String? = null
+) {
+    val hasChanges: Boolean
+        get() = name.trim() != initialName.trim() || phone.trim() != initialPhone.trim()
+}
+
 @Immutable
 data class ProfileUiState(
     val users: List<User> = emptyList(),
@@ -49,7 +64,8 @@ data class ProfileUiState(
     val isPhotoUpdating: Boolean = false,
     val showPhotoOptionsSheet: Boolean = false,
     val showDeletePhotoConfirmDialog: Boolean = false,
-    val changePassword: ChangePasswordUiState = ChangePasswordUiState()
+    val changePassword: ChangePasswordUiState = ChangePasswordUiState(),
+    val editProfile: EditProfileUiState = EditProfileUiState()
 )
 
 sealed interface ProfileUiEvent {
@@ -77,6 +93,15 @@ sealed interface ProfileUiEvent {
     data class NewPasswordChanged(val value: String) : ProfileUiEvent
     data class ConfirmPasswordChanged(val value: String) : ProfileUiEvent
     data object SubmitChangePassword : ProfileUiEvent
+    data class OpenEditProfileSheet(
+        val userId: String,
+        val currentName: String,
+        val currentPhone: String?
+    ) : ProfileUiEvent
+    data object DismissEditProfileSheet : ProfileUiEvent
+    data class EditProfileNameChanged(val value: String) : ProfileUiEvent
+    data class EditProfilePhoneChanged(val value: String) : ProfileUiEvent
+    data object SubmitEditProfile : ProfileUiEvent
 }
 
 sealed interface ProfileUiEffect {
@@ -127,6 +152,7 @@ fun resolveProfileIdentity(
         userId = resolvedUserId,
         displayName = cleanDisplayName,
         email = resolvedEmail,
+        phone = matchedUser?.phone?.trim()?.takeIf { it.isNotBlank() },
         roleLabel = roleLabel,
         initials = buildInitials(cleanDisplayName),
         photoUrl = resolvedPhotoUrl,
@@ -245,6 +271,106 @@ class ProfileViewModel(
             ProfileUiEvent.SubmitChangePassword -> {
                 submitChangePassword()
             }
+            is ProfileUiEvent.OpenEditProfileSheet -> {
+                val cleanName = event.currentName.trim()
+                val cleanPhone = event.currentPhone?.trim().orEmpty()
+                _state.update {
+                    it.copy(
+                        editProfile = EditProfileUiState(
+                            isSheetVisible = true,
+                            userId = event.userId.trim(),
+                            name = cleanName,
+                            phone = cleanPhone,
+                            initialName = cleanName,
+                            initialPhone = cleanPhone
+                        )
+                    )
+                }
+            }
+            ProfileUiEvent.DismissEditProfileSheet -> {
+                if (!_state.value.editProfile.isSubmitting) {
+                    _state.update { it.copy(editProfile = EditProfileUiState()) }
+                }
+            }
+            is ProfileUiEvent.EditProfileNameChanged -> {
+                _state.update {
+                    it.copy(
+                        editProfile = it.editProfile.copy(
+                            name = event.value,
+                            errorMessage = null
+                        )
+                    )
+                }
+            }
+            is ProfileUiEvent.EditProfilePhoneChanged -> {
+                _state.update {
+                    it.copy(
+                        editProfile = it.editProfile.copy(
+                            phone = event.value,
+                            errorMessage = null
+                        )
+                    )
+                }
+            }
+            ProfileUiEvent.SubmitEditProfile -> {
+                submitEditProfile()
+            }
+        }
+    }
+
+    private fun submitEditProfile() {
+        val form = _state.value.editProfile
+        if (form.isSubmitting) return
+
+        val targetId = form.userId.trim()
+        val cleanName = form.name.trim()
+        val normalizedPhone = form.phone.trim()
+            .replace(Regex("[\\s-]+"), "")
+            .takeIf { it.isNotBlank() }
+
+        val validationError = when {
+            targetId.isBlank() -> "ID akun tidak ditemukan. Coba muat ulang profil."
+            cleanName.isBlank() -> "Nama lengkap wajib diisi."
+            cleanName.length < 2 -> "Nama lengkap minimal 2 karakter."
+            cleanName.length > 100 -> "Nama lengkap maksimal 100 karakter."
+            normalizedPhone != null && (normalizedPhone.length > 20 || !PHONE_REGEX.matches(normalizedPhone)) ->
+                "Format nomor HP tidak valid (contoh: 081234567890)."
+            else -> null
+        }
+        if (validationError != null) {
+            _state.update {
+                it.copy(editProfile = it.editProfile.copy(errorMessage = validationError))
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(editProfile = it.editProfile.copy(isSubmitting = true, errorMessage = null))
+            }
+            userRepository.updateUserProfile(targetId, cleanName, normalizedPhone)
+                .onSuccess {
+                    _state.update { current ->
+                        val updatedUsers = current.users.map { u ->
+                            if (u.id == targetId) u.copy(name = cleanName, phone = normalizedPhone) else u
+                        }
+                        current.copy(
+                            users = updatedUsers,
+                            editProfile = EditProfileUiState()
+                        )
+                    }
+                    _effects.send(ProfileUiEffect.ShowSnackbar("Profil berhasil diperbarui."))
+                }
+                .onFailure { e ->
+                    _state.update {
+                        it.copy(
+                            editProfile = it.editProfile.copy(
+                                isSubmitting = false,
+                                errorMessage = e.localizedMessage ?: "Gagal memperbarui profil."
+                            )
+                        )
+                    }
+                }
         }
     }
 
@@ -368,5 +494,9 @@ class ProfileViewModel(
                     _effects.send(ProfileUiEffect.ShowSnackbar("Gagal menghapus foto profil: $detail"))
                 }
         }
+    }
+
+    companion object {
+        private val PHONE_REGEX = Regex("^(\\+62|62|0)[0-9]{8,14}$")
     }
 }

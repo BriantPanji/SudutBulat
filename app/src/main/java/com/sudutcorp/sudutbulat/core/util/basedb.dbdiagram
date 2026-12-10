@@ -8,7 +8,7 @@ Table users { //collection users
   uid string // optional Firebase Auth UID
   name string [not null]
   email string [not null]
-  username string [not null]
+  phone string // optional phone number (editable via Edit Profile)
   role UserRole [not null]
   outlet_id string [ref: >? outlets.id]
   is_active boolean [not null, default: true]

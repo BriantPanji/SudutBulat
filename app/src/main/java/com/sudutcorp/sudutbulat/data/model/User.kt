@@ -16,6 +16,8 @@ data class User(
 
     val email: String = "",
 
+    val phone: String? = null,
+
     val role: Role = Role.OUTLET,
 
     @get:PropertyName("outlet_id")

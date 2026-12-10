@@ -106,7 +106,7 @@ Urutan eksekusi default di `seed/index.js`:
 
 ## 4. Daftar Migrasi Tersedia (`migrations/`)
 
-Migrasi `001` s.d. `015` mencakup penyesuaian bertahap skema Firestore sesuai perkembangan aplikasi:
+Migrasi `001` s.d. `016` mencakup penyesuaian bertahap skema Firestore sesuai perkembangan aplikasi:
 - `001`–`005`: Standarisasi satuan bahan, flag aktif/buka, jadwal & target outlet, serta tipe penjualan produk (`sale_type`, `pcs_per_pack`).
 - `006`–`010`: Koleksi `material_categories`, tipe distribusi (`type`), `routine_preset` outlet, status *review* laporan harian, serta `delivery_method` & `arrived_at` distribusi.
-- `011`–`015`: Kelengkapan koordinat outlet, koleksi `notifications`, penghapusan field `username` pada `users`, serta penambahan `photo_url` pada katalog (`materials`, `products`) dan `outlets`.
+- `011`–`016`: Kelengkapan koordinat outlet, koleksi `notifications`, penghapusan field `username` pada `users`, penambahan `photo_url` pada katalog (`materials`, `products`) & `outlets`, serta penambahan field opsional `phone` pada `users`.

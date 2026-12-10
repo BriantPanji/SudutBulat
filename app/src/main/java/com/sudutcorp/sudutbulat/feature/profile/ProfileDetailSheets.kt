@@ -68,6 +68,7 @@ internal fun AccountInfoBottomSheet(
     identity: ProfileIdentityUi,
     assignedOutletName: String?,
     onCopied: (String) -> Unit,
+    onEditProfile: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -141,6 +142,18 @@ internal fun AccountInfoBottomSheet(
                     )
                     HorizontalDivider(thickness = 1.dp, color = SBColor.Grey_100)
 
+                    val phoneValue = identity.phone.orEmpty()
+                    CopyableInfoRow(
+                        label = "Nomor HP",
+                        value = phoneValue.ifBlank { "-" },
+                        canCopy = phoneValue.isNotBlank(),
+                        onCopyClick = {
+                            copyTextToClipboard(context, "Nomor HP", phoneValue)
+                            onCopied("Nomor HP \"$phoneValue\" disalin.")
+                        }
+                    )
+                    HorizontalDivider(thickness = 1.dp, color = SBColor.Grey_100)
+
                     SBKeyValueRow("Peran", identity.roleLabel, labelColor = SBColor.Grey_500)
 
                     if (!assignedOutletName.isNullOrBlank()) {
@@ -151,18 +164,36 @@ internal fun AccountInfoBottomSheet(
             }
 
             SBInlineAlert(
-                message = "Data peran dan penugasan akun dikelola oleh Owner. Hubungi Owner jika perlu perubahan."
+                message = "Kode login, email, peran, dan penugasan dikelola oleh Owner. Anda dapat mengubah nama lengkap, nomor HP, dan foto profil."
             )
 
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = SBColor.Primary_550)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Tutup", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SBColor.Grey_100,
+                        contentColor = SBColor.Grey_700
+                    )
+                ) {
+                    Text("Tutup", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = onEditProfile,
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SBColor.Primary_550)
+                ) {
+                    Text("Edit profil", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

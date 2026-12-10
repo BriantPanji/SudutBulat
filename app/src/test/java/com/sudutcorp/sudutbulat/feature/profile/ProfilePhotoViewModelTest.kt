@@ -246,4 +246,94 @@ class ProfilePhotoViewModelTest {
         assertEquals(500, zoomedPortrait.left)
         assertEquals(1500, zoomedPortrait.top)
     }
+
+    @Test
+    fun `ProfileViewModel edits name and phone while preserving locked fields and validates input`() = runTest {
+        val fakeUserDs = FakeUserRemoteDataSource().apply {
+            users["staff"] = User(
+                id = "staff",
+                name = "Dimas Prasetyo",
+                email = "sdb.staff@gmail.com",
+                phone = "081260001004",
+                role = Role.OUTLET,
+                outletId = "outlet_sudirman",
+                isActive = true
+            )
+        }
+        val vm = ProfileViewModel(
+            userRepository = UserRepository(fakeUserDs),
+            authRepository = AuthRepository(),
+            mediaUploader = FakeCloudinaryMediaUploader()
+        )
+
+        // Open edit sheet prefilled with current values
+        vm.onEvent(ProfileUiEvent.OpenEditProfileSheet("staff", "Dimas Prasetyo", "081260001004"))
+        assertTrue(vm.state.value.editProfile.isSheetVisible)
+        assertFalse(vm.state.value.editProfile.hasChanges)
+
+        // Validation: blank name rejected without touching repository
+        vm.onEvent(ProfileUiEvent.EditProfileNameChanged(" "))
+        vm.onEvent(ProfileUiEvent.SubmitEditProfile)
+        assertEquals("Nama lengkap wajib diisi.", vm.state.value.editProfile.errorMessage)
+        assertEquals("Dimas Prasetyo", fakeUserDs.users["staff"]?.name)
+
+        // Validation: invalid phone rejected
+        vm.onEvent(ProfileUiEvent.EditProfileNameChanged("Dimas Baru"))
+        vm.onEvent(ProfileUiEvent.EditProfilePhoneChanged("12345"))
+        vm.onEvent(ProfileUiEvent.SubmitEditProfile)
+        assertEquals("Format nomor HP tidak valid (contoh: 081234567890).", vm.state.value.editProfile.errorMessage)
+        assertEquals("Dimas Prasetyo", fakeUserDs.users["staff"]?.name)
+
+        // Repository failure keeps sheet open and shows error
+        fakeUserDs.shouldFail = true
+        vm.onEvent(ProfileUiEvent.EditProfilePhoneChanged("0812-9999-8888"))
+        vm.onEvent(ProfileUiEvent.SubmitEditProfile)
+        assertTrue(vm.state.value.editProfile.isSheetVisible)
+        assertFalse(vm.state.value.editProfile.isSubmitting)
+        assertTrue(vm.state.value.editProfile.errorMessage?.isNotBlank() == true)
+
+        // Success normalizes phone, updates name & initials, preserves locked fields
+        fakeUserDs.shouldFail = false
+        vm.onEvent(ProfileUiEvent.SubmitEditProfile)
+        assertFalse(vm.state.value.editProfile.isSheetVisible)
+        val saved = fakeUserDs.users["staff"]!!
+        assertEquals("Dimas Baru", saved.name)
+        assertEquals("081299998888", saved.phone)
+        assertEquals("sdb.staff@gmail.com", saved.email)
+        assertEquals(Role.OUTLET, saved.role)
+        assertEquals("outlet_sudirman", saved.outletId)
+        assertTrue(saved.isActive)
+
+        val resolved = resolveProfileIdentity(vm.state.value, Role.OUTLET, "sdb.staff@gmail.com")
+        assertEquals("Dimas Baru", resolved.displayName)
+        assertEquals("DB", resolved.initials)
+        assertEquals("081299998888", resolved.phone)
+
+        // Clearing phone saves null
+        vm.onEvent(ProfileUiEvent.OpenEditProfileSheet("staff", "Dimas Baru", "081299998888"))
+        vm.onEvent(ProfileUiEvent.EditProfilePhoneChanged("   "))
+        vm.onEvent(ProfileUiEvent.SubmitEditProfile)
+        assertNull(fakeUserDs.users["staff"]?.phone)
+    }
+
+    @Test
+    fun `User toFirestoreMap persists phone and maps blank phone to null`() {
+        val withPhone = User(
+            id = "gudang",
+            name = "Budi Santoso",
+            email = "sdb.gudang@gmail.com",
+            phone = " 081260001002 ",
+            role = Role.WAREHOUSE
+        ).toFirestoreMap()
+        assertEquals("081260001002", withPhone["phone"])
+
+        val blankPhone = User(
+            id = "gudang",
+            name = "Budi Santoso",
+            email = "sdb.gudang@gmail.com",
+            phone = "   ",
+            role = Role.WAREHOUSE
+        ).toFirestoreMap()
+        assertNull(blankPhone["phone"])
+    }
 }

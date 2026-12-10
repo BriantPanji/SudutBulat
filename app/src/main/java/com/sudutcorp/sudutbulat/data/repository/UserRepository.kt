@@ -67,4 +67,8 @@ class UserRepository(
     suspend fun updateUserPhoto(userId: String, photoUrl: String?): Result<Unit> {
         return remoteDataSource.updateUserPhoto(userId, photoUrl)
     }
+
+    suspend fun updateUserProfile(userId: String, name: String, phone: String?): Result<Unit> {
+        return remoteDataSource.updateUserProfile(userId, name, phone)
+    }
 }

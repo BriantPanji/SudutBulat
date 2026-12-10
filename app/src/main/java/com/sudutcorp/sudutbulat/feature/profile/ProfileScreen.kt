@@ -406,8 +406,25 @@ fun ProfileScreen(
         ProfileMenuGroup(title = "Akun & keamanan") {
             ProfileMenuItem(
                 iconRes = R.drawable.ic_user,
+                title = "Edit profil",
+                subtitle = "Ubah nama lengkap, nomor HP & foto profil",
+                iconBgColor = SBColor.Primary_100,
+                iconTint = SBColor.Primary_550,
+                onClick = {
+                    onProfileEvent(
+                        ProfileUiEvent.OpenEditProfileSheet(
+                            userId = identity.userId,
+                            currentName = identity.displayName,
+                            currentPhone = identity.phone
+                        )
+                    )
+                }
+            )
+            ProfileMenuDivider()
+            ProfileMenuItem(
+                iconRes = R.drawable.ic_info,
                 title = "Informasi akun",
-                subtitle = "Lihat kode login, email, dan status akun",
+                subtitle = "Lihat kode login, email, nomor HP & status akun",
                 iconBgColor = SBColor.Secondary_100,
                 iconTint = SBColor.Secondary_500,
                 onClick = { showAccountInfoSheet = true }
@@ -516,7 +533,31 @@ fun ProfileScreen(
             identity = identity,
             assignedOutletName = assignedOutletDisplayName,
             onCopied = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
+            onEditProfile = {
+                showAccountInfoSheet = false
+                onProfileEvent(
+                    ProfileUiEvent.OpenEditProfileSheet(
+                        userId = identity.userId,
+                        currentName = identity.displayName,
+                        currentPhone = identity.phone
+                    )
+                )
+            },
             onDismiss = { showAccountInfoSheet = false }
+        )
+    }
+
+    if (profileUiState.editProfile.isSheetVisible) {
+        EditProfileBottomSheet(
+            state = profileUiState.editProfile,
+            identity = identity,
+            assignedOutletName = assignedOutletDisplayName,
+            isPhotoUpdating = profileUiState.isPhotoUpdating,
+            onNameChange = { onProfileEvent(ProfileUiEvent.EditProfileNameChanged(it)) },
+            onPhoneChange = { onProfileEvent(ProfileUiEvent.EditProfilePhoneChanged(it)) },
+            onChangePhotoClick = { onProfileEvent(ProfileUiEvent.OpenPhotoOptionsSheet) },
+            onSubmit = { onProfileEvent(ProfileUiEvent.SubmitEditProfile) },
+            onDismiss = { onProfileEvent(ProfileUiEvent.DismissEditProfileSheet) }
         )
     }
 

@@ -61,6 +61,7 @@ object FirestoreMappers {
             id = id,
             name = getString("name").orEmpty().ifBlank { id },
             email = email,
+            phone = getString("phone")?.trim()?.takeIf { it.isNotBlank() },
             role = role,
             outletId = getString("outlet_id")?.takeIf { it.isNotBlank() },
             isActive = getBoolean("is_active") ?: true,
@@ -72,6 +73,7 @@ object FirestoreMappers {
     fun User.toFirestoreMap(): Map<String, Any?> = buildMap {
         put("name", name)
         put("email", email)
+        put("phone", phone?.trim()?.takeIf { it.isNotBlank() })
         put("role", role.firestoreValue)
         put("outlet_id", outletId)
         put("is_active", isActive)

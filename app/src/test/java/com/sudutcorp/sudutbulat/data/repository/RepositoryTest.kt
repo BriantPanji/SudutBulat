@@ -111,6 +111,22 @@ class FakeUserRemoteDataSource : UserRemoteDataSource() {
         val existing = users[userId] ?: User(id = userId, name = userId)
         users[userId] = existing.copy(photoUrl = photoUrl?.takeIf { it.isNotBlank() })
     }
+
+    override suspend fun updateUserProfile(
+        userId: String,
+        name: String,
+        phone: String?
+    ): Result<Unit> = runCatching {
+        if (shouldFail) throw RuntimeException("Simulated network failure")
+        require(userId.isNotBlank())
+        val cleanName = name.trim()
+        require(cleanName.isNotBlank())
+        val existing = users[userId] ?: User(id = userId, name = cleanName)
+        users[userId] = existing.copy(
+            name = cleanName,
+            phone = phone?.trim()?.takeIf { it.isNotBlank() }
+        )
+    }
 }
 
 class FakeOutletRemoteDataSource : OutletRemoteDataSource() {
