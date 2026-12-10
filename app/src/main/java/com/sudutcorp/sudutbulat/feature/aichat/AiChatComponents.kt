@@ -1,5 +1,7 @@
 package com.sudutcorp.sudutbulat.feature.aichat
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,11 +39,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -250,6 +257,7 @@ internal fun AiAssistantMessageBubble(
 
         if (message.evidence != null) {
             AiEvidenceCard(
+                messageId = message.id,
                 evidence = message.evidence,
                 modifier = Modifier.fillMaxWidth(0.94f)
             )
@@ -299,9 +307,16 @@ private fun AiMarkdownText(
 
 @Composable
 internal fun AiEvidenceCard(
+    messageId: String,
     evidence: AiEvidenceCardUi,
     modifier: Modifier = Modifier
 ) {
+    var expanded by rememberSaveable(messageId) { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "evidenceChevron"
+    )
+
     val confidenceBg = when (evidence.confidence) {
         AiConfidenceLevel.HIGH -> SBColor.Success_100
         AiConfidenceLevel.MEDIUM -> SBColor.Warning_100
@@ -324,32 +339,39 @@ internal fun AiEvidenceCard(
         colors = CardDefaults.outlinedCardColors(containerColor = Color.White),
         border = BorderStroke(1.dp, SBColor.Grey_200)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_bar_chart),
+                    contentDescription = null,
+                    tint = SBColor.Primary_550,
+                    modifier = Modifier.size(16.dp)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_bar_chart),
-                        contentDescription = null,
-                        tint = SBColor.Primary_550,
-                        modifier = Modifier.size(16.dp)
-                    )
                     Text(
                         text = stringResource(R.string.ai_chat_evidence_title),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = SBColor.Grey_700
+                        color = SBColor.Grey_700,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = evidence.periodLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SBColor.Grey_500,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
@@ -364,75 +386,96 @@ internal fun AiEvidenceCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_chevron),
+                    contentDescription = stringResource(
+                        if (expanded) R.string.ai_chat_evidence_collapse_cd
+                        else R.string.ai_chat_evidence_expand_cd
+                    ),
+                    tint = SBColor.Grey_500,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
+                )
             }
 
-            Text(
-                text = "${evidence.periodLabel} • ${evidence.outletScope}",
-                style = MaterialTheme.typography.labelMedium,
-                color = SBColor.Grey_500
-            )
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(color = SBColor.Grey_100)
+                    Text(
+                        text = "${evidence.periodLabel} • ${evidence.outletScope}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SBColor.Grey_500
+                    )
 
-            // Bounded metric grid (2 columns) rendered without nested lazy lists
-            val rows = evidence.metrics.chunked(2)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        pair.forEach { metric ->
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = SBColor.Grey_100
+                    // Bounded metric grid (2 columns) rendered without nested lazy lists
+                    val rows = evidence.metrics.chunked(2)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = metric.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SBColor.Grey_500,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = metric.value,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SBColor.Grey_700,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                pair.forEach { metric ->
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = SBColor.Grey_100
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = metric.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SBColor.Grey_500,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = metric.value,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = SBColor.Grey_700,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+                    }
+
+                    if (!evidence.note.isNullOrBlank()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_info),
+                                contentDescription = null,
+                                tint = SBColor.Grey_400,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(14.dp)
+                            )
+                            Text(
+                                text = evidence.note,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SBColor.Grey_500
+                            )
                         }
                     }
-                }
-            }
-
-            if (!evidence.note.isNullOrBlank()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_info),
-                        contentDescription = null,
-                        tint = SBColor.Grey_400,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(14.dp)
-                    )
-                    Text(
-                        text = evidence.note,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SBColor.Grey_500
-                    )
                 }
             }
         }

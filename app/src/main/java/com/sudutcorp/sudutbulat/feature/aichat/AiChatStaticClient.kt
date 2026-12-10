@@ -46,16 +46,16 @@ class StaticAiChatAssistantClient(
 
     private fun profitabilityAndDamageReply() = AiAssistantReply(
         content = """
-            Fakta Data (30 hari terakhir, semua outlet):
-            • Produk dengan kontribusi omzet terendah: Tahu Bulat Keju Satuan (Rp 1.420.000; 7% dari total omzet).
-            • Kerugian bahan rusak tertinggi: Tahu Bulat Keju Mentah sebesar 84 pcs (estimasi Rp 336.000), diikuti Chilly Oil 6 botol (estimasi Rp 120.000).
+            **Kesimpulan:**
+            Varian **Tahu Bulat Keju** paling perlu dievaluasi: omzet satuannya terendah sekaligus bahan mentahnya menyumbang kerugian rusak terbesar.
+            • Kurangi preset distribusi pagi **Tahu Bulat Keju Mentah** di **Outlet Dago** sebesar 15–20%.
+            • Dorong penjualan varian Keju dalam **paket 5 pcs** agar perputaran stok lebih cepat.
 
-            Analisis:
-            Tingginya kerusakan Tahu Bulat Keju Mentah paling sering tercatat di Outlet Dago (52% dari total rusak) dengan alasan bahan basi saat tutup toko.
+            **Bukti Pendukung:**
+            • Omzet terendah: Tahu Bulat Keju Satuan Rp 1.420.000 (7% total omzet, 30 hari terakhir).
+            • Kerugian rusak tertinggi: Tahu Bulat Keju Mentah 84 pcs (Rp 336.000), 52% terjadi di Outlet Dago karena basi.
 
-            Rekomendasi:
-            • Kurangi preset distribusi pagi Tahu Bulat Keju Mentah di Outlet Dago sebesar 15–20%.
-            • Fokuskan paket bundel 5 pcs untuk mempercepat perputaran varian Keju.
+            *Catatan: Pemetaan resep Produk ↔ Bahan belum tersedia, sehingga omzet produk dan kerugian bahan dilaporkan terpisah.*
         """.trimIndent(),
         evidence = AiEvidenceCardUi(
             periodLabel = "30 Hari Terakhir",
@@ -73,14 +73,15 @@ class StaticAiChatAssistantClient(
 
     private fun supplyRecommendationReply() = AiAssistantReply(
         content = """
-            Fakta Data (30 hari terakhir):
-            • Outlet Dipatiukur mencatat 9 kali permintaan stok tambahan (ADDITIONAL) untuk Tahu Bulat Original Mentah dengan rasio rusak rendah (1,8%).
-            • Outlet Antapani mencatat tren penjualan Tahu Bulat Pedas naik +24% dalam 7 hari terakhir dibanding rata-rata 30 hari.
+            **Kesimpulan:**
+            Fokuskan penambahan suplai pagi pada **Tahu Bulat Original** di **Outlet Dipatiukur** dan **Tahu Bulat Pedas** di **Outlet Antapani**.
+            • **Outlet Dipatiukur:** Tambah preset Tahu Bulat Original (+20%) dan Saus Sambal (+15%).
+            • **Outlet Antapani:** Tambah Tahu Bulat Pedas (+15%), pertahankan Original.
+            • **Outlet Dago:** Tahan penambahan varian Keju hingga rasio rusak turun di bawah 5%.
 
-            Rekomendasi Penambahan Suplai per Outlet:
-            • Outlet Dipatiukur: Perbanyak preset rutin Tahu Bulat Original (+20%) dan Saus Sambal (+15%).
-            • Outlet Antapani: Perbanyak Tahu Bulat Pedas (+15%) dan pertahankan varian Original.
-            • Outlet Dago: Tahan penambahan stok varian Keju hingga rasio kerusakan turun di bawah 5%.
+            **Bukti Pendukung:**
+            • Outlet Dipatiukur mencatat 9x request stok tambahan (ADDITIONAL) dengan rasio rusak Original hanya 1,8%.
+            • Penjualan Tahu Bulat Pedas di Outlet Antapani naik +24% dalam 7 hari terakhir dibanding rata-rata 30 hari.
         """.trimIndent(),
         evidence = AiEvidenceCardUi(
             periodLabel = "30 Hari Terakhir",
@@ -98,12 +99,14 @@ class StaticAiChatAssistantClient(
 
     private fun eventRecommendationReply() = AiAssistantReply(
         content = """
-            Fakta Data Toko (Pola Hari Ramai / Akhir Pekan, 60 hari terakhir):
-            • Penjualan akhir pekan (Sabtu–Minggu) rata-rata naik +34% dibanding hari kerja.
-            • Di Outlet Dipatiukur & Buahbatu, Tahu Bulat Original Paket 5 pcs dan Pedas Paket 5 pcs menyumbang 76% total transaksi saat hari ramai.
+            **Kesimpulan:**
+            Untuk akhir pekan atau event, prioritaskan penambahan stok **Tahu Bulat Original (Paket 5 pcs)** dan **Tahu Bulat Pedas (Paket 5 pcs)** sekitar **+20–30%**, terutama di **Outlet Dipatiukur** dan **Buahbatu**, beserta pelengkap (plastik & saus).
 
-            Saran Umum (Bukan Fakta Data Historis Event):
-            • Data historis event spesifik belum tercatat di database. Sebagai acuan awal, gunakan pola hari ramai di atas dengan buffer +20–30% pada varian Original & Pedas Paket 5 pcs, serta siapkan stok bahan pelengkap (plastik & saus).
+            **Bukti Pendukung:**
+            • Rata-rata omzet akhir pekan naik **+34%** dibanding hari kerja (60 hari terakhir).
+            • Varian Original & Pedas Paket 5 pcs menyumbang **76%** transaksi saat hari ramai.
+
+            *Catatan: Data historis event khusus belum tercatat di database; saran ini menggunakan pola akhir pekan terdekat sebagai acuan awal.*
         """.trimIndent(),
         evidence = AiEvidenceCardUi(
             periodLabel = "60 Hari Terakhir",
@@ -121,13 +124,12 @@ class StaticAiChatAssistantClient(
 
     private fun salesSummaryReply() = AiAssistantReply(
         content = """
-            Fakta Data (30 hari terakhir, semua outlet):
-            • Total omzet: Rp 21.850.000 (Cash 58% • QRIS 42%).
-            • Total produk terjual: 14.560 pcs di 4 outlet aktif.
-            • Outlet dengan pencapaian target terbaik: Outlet Dipatiukur (114% dari target harian).
+            **Kesimpulan:**
+            Performa 30 hari terakhir solid dengan **Outlet Dipatiukur** sebagai penyumbang terbaik (melampaui target harian). Pertahankan pasokan pagi Dipatiukur dan tinjau pengeluaran operasional outlet dengan margin terendah.
 
-            Analisis & Saran Singkat:
-            Pertumbuhan transaksi QRIS cukup stabil di outlet area kampus. Pertahankan ketersediaan stok pagi di Outlet Dipatiukur dan tinjau kembali pengeluaran operasional di outlet dengan margin terendah.
+            **Bukti Pendukung:**
+            • Total omzet **Rp 21.850.000** (Cash 58% • QRIS 42%) dari **14.560 pcs** terjual di 4 outlet aktif.
+            • Pencapaian tertinggi: **Outlet Dipatiukur (114% target harian)**.
         """.trimIndent(),
         evidence = AiEvidenceCardUi(
             periodLabel = "30 Hari Terakhir",

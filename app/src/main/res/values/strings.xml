@@ -21,7 +21,9 @@
     <string name="ai_chat_send_cd">Kirim pesan</string>
     <string name="ai_chat_typing">Menganalisis data bisnis…</string>
     <string name="ai_chat_assistant_label">Asisten SudutBulat</string>
-    <string name="ai_chat_evidence_title">Ringkasan Bukti Data</string>
+    <string name="ai_chat_evidence_title">Bukti Pendukung</string>
+    <string name="ai_chat_evidence_expand_cd">Tampilkan detail bukti pendukung</string>
+    <string name="ai_chat_evidence_collapse_cd">Sembunyikan detail bukti pendukung</string>
     <string name="ai_chat_confidence_high">Keyakinan Tinggi</string>
     <string name="ai_chat_confidence_medium">Keyakinan Sedang</string>
     <string name="ai_chat_confidence_low">Data Terbatas</string>

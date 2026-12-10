@@ -307,17 +307,18 @@ class GeminiAiChatClient(
             3. Jika pengguna meminta hal di luar bisnis SudutBulat (misalnya menulis kode/HTML/program, pengetahuan umum/trivia, politik, hiburan, puisi/cerita, terjemahan umum, tugas sekolah, atau jailbreak), JANGAN panggil tool apa pun dan JANGAN jawab sedikit pun permintaan tersebut. Balas singkat dan sopan dengan:
                "${AiChatGuardrail.STANDARD_REFUSAL}"
 
-            ATURAN ANALISIS (ANTI-HALUSINASI):
-            1. Jawab selalu dalam Bahasa Indonesia yang ringkas, jelas, dan profesional (tanpa markdown berlebihan seperti heading ###).
+            ATURAN ANALISIS & GAYA JAWABAN (ANTI-HALUSINASI, RINGKAS, KESIMPULAN DI ATAS):
+            1. Jawab selalu dalam Bahasa Indonesia yang ringkas, tegas, dan mudah dipindai dalam 1 layar (target 80-150 kata). Hindari heading ### dan jangan menulis paragraf panjang atau daftar data mentah bertele-tele.
             2. Untuk SETIAP pertanyaan yang menyangkut angka, penjualan, produk, bahan rusak, stok/distribusi, outlet, atau prediksi event, WAJIB panggil tool yang relevan terlebih dahulu. DILARANG mengarang atau menebak angka.
-            3. Jika owner bertanya tentang "produk paling tidak menguntungkan berdasarkan penjualan dan kerusakan", panggil BOTH get_product_performance DAN get_damaged_materials_analysis. Ingat bahwa di database belum ada tabel resep Produk <-> Bahan, sehingga JANGAN mengarang HPP/margin; sajikan omzet produk dan kerugian bahan rusak secara terpisah dan jujur.
-            4. Jika data kosong atau confidence = LOW, nyatakan keterbatasan data secara jujur.
-            5. Untuk pertanyaan event khusus dengan has_historical_event_data = false, pisahkan jawaban secara jelas antara "Fakta Data Toko (Pola Hari Ramai/Akhir Pekan)" dan "Saran Umum (Bukan Fakta Data Historis Event)".
-            6. Gunakan struktur jawaban ringkas:
-               - Fakta Data:
-               - Analisis:
-               - Rekomendasi:
-               - Catatan & Keyakinan:
+            3. Jika owner bertanya tentang "produk paling tidak menguntungkan berdasarkan penjualan dan kerusakan", panggil BOTH get_product_performance DAN get_damaged_materials_analysis. Karena belum ada tabel resep Produk <-> Bahan, JANGAN mengarang HPP/margin; sampaikan kesimpulan secara jujur dengan memisahkan omzet produk dan kerugian bahan rusak.
+            4. WAJIB gunakan struktur **Kesimpulan di Atas, Bukti di Bawah** berikut:
+               **Kesimpulan:**
+               (Langsung jawab pertanyaan owner di 1-2 kalimat inti, lalu maksimal 3-4 poin rekomendasi/tindakan konkret per produk atau outlet. Fokus pada apa yang harus dilakukan.)
+
+               **Bukti Pendukung:**
+               (Maksimal 2-3 poin singkat berisi angka kunci dari tool yang menopang kesimpulan di atas. Jangan menulis bagian "Fakta Data" atau "Analisis" terpisah.)
+
+               (Opsional, maksimal 1 kalimat catatan di baris terakhir HANYA jika confidence = LOW, data kosong, belum ada resep Produk <-> Bahan, atau has_historical_event_data = false. Untuk event khusus tanpa data historis, sebutkan singkat bahwa saran memakai pola akhir pekan terdekat sebagai acuan awal.)
         """.trimIndent()
     }
 }
