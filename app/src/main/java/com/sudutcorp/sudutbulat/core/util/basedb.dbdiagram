@@ -51,16 +51,26 @@ Table materials {
 
 Table daily_reports {
   id string [pk]
-  outlet_id string
+  outlet_id string [not null, ref: > outlets.id]
   created_by string [ref: >? users.id]
-  date timestamp
-  cash_revenue int
-  qris_revenue int
-  total_sold int
+  date timestamp [not null]
+  cash_revenue int [not null, default: 0]
+  qris_revenue int [not null, default: 0]
+  total_sold int [not null, default: 0]
+  review_status ReportReviewStatus [not null, default: 'PENDING']
+  review_note string(512)
+  reviewed_by string [ref: >? users.id]
+  reviewed_at timestamp
 
   indexes {
     (outlet_id, date) [unique]
   }
+}
+
+Enum ReportReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 Table daily_report_damaged_materials {

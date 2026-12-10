@@ -44,6 +44,7 @@ import com.sudutcorp.sudutbulat.SudutBulatApplication
 import com.sudutcorp.sudutbulat.core.components.AIFab
 import com.sudutcorp.sudutbulat.core.components.SBNotificationToastHost
 import com.sudutcorp.sudutbulat.core.components.SBSnackbar
+import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
 import com.sudutcorp.sudutbulat.core.notification.PushNotificationPayload
 import com.sudutcorp.sudutbulat.data.DefaultAppContainer
 import com.sudutcorp.sudutbulat.data.model.NotificationType
@@ -602,6 +603,27 @@ fun MainScreen(
             val singleReport = remember(ownerUiState, route.reportId) {
                 route.reportId?.let { buildSingleReportDetail(ownerUiState, it) }
             }
+            val csvDataset = remember(
+                ownerUiState.reports,
+                ownerUiState.reportProducts,
+                ownerUiState.expenses,
+                ownerUiState.damagedMaterials,
+                ownerUiState.outlets,
+                ownerUiState.products,
+                ownerUiState.materials,
+                ownerUiState.users
+            ) {
+                CsvExportDataset(
+                    reports = ownerUiState.reports,
+                    reportProducts = ownerUiState.reportProducts,
+                    expenses = ownerUiState.expenses,
+                    damagedMaterials = ownerUiState.damagedMaterials,
+                    outlets = ownerUiState.outlets,
+                    products = ownerUiState.products,
+                    materials = ownerUiState.materials,
+                    users = ownerUiState.users
+                )
+            }
             PredictiveBackScreenContainer {
                 OwnerDetailReportScreen(
                     navController = nestedNavController,
@@ -619,7 +641,9 @@ fun MainScreen(
                     },
                     onRejectReport = { reportId, reason ->
                         onOwnerEvent(OwnerUiEvent.RejectDailyReport(reportId, reason))
-                    }
+                    },
+                    csvDataset = csvDataset,
+                    exportedByName = ownerUiState.ownerName
                 )
             }
         }

@@ -46,7 +46,8 @@ internal fun OutletReportDetailBottomSheet(
     outletName: String,
     isLoadingEdit: Boolean,
     onDismiss: () -> Unit,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onExportCsvClick: (() -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -84,11 +85,22 @@ internal fun OutletReportDetailBottomSheet(
                         color = SBColor.Grey_500
                     )
                 }
-                SBStatusBadge(
-                    text = if (item.isEditable) "Bisa diedit" else "Terkunci",
-                    containerColor = if (item.isEditable) SBColor.Primary_100 else SBColor.Grey_100,
-                    contentColor = if (item.isEditable) SBColor.Primary_550 else SBColor.Grey_500
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onExportCsvClick != null) {
+                        SBCsvExportIconButton(
+                            onClick = onExportCsvClick,
+                            contentDescription = "Export laporan ini ke CSV"
+                        )
+                    }
+                    SBStatusBadge(
+                        text = if (item.isEditable) "Bisa diedit" else "Terkunci",
+                        containerColor = if (item.isEditable) SBColor.Primary_100 else SBColor.Grey_100,
+                        contentColor = if (item.isEditable) SBColor.Primary_550 else SBColor.Grey_500
+                    )
+                }
             }
 
             HorizontalDivider(thickness = 1.dp, color = SBColor.Grey_100)

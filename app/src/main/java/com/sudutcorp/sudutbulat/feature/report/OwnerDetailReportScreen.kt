@@ -42,6 +42,7 @@ import com.sudutcorp.sudutbulat.core.components.SBSectionCard
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
 import com.sudutcorp.sudutbulat.core.components.SBSubHeader
+import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.formatDecimal
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
@@ -59,7 +60,9 @@ fun OwnerDetailReportScreen(
     onPeriodSelected: ((String) -> Unit)? = null,
     isActionLoading: Boolean = false,
     onApproveReport: (reportId: String, note: String?) -> Unit = { _, _ -> },
-    onRejectReport: (reportId: String, reason: String) -> Unit = { _, _ -> }
+    onRejectReport: (reportId: String, reason: String) -> Unit = { _, _ -> },
+    csvDataset: CsvExportDataset? = null,
+    exportedByName: String = ""
 ) {
     OutletDetailContent(
         modifier = modifier,
@@ -70,6 +73,8 @@ fun OwnerDetailReportScreen(
         isActionLoading = isActionLoading,
         onApproveReport = onApproveReport,
         onRejectReport = onRejectReport,
+        csvDataset = csvDataset,
+        exportedByName = exportedByName,
         onBackClick = { navController.popBackStackSafe() }
     )
 }
@@ -84,9 +89,12 @@ fun OutletDetailContent(
     isActionLoading: Boolean = false,
     onApproveReport: (reportId: String, note: String?) -> Unit = { _, _ -> },
     onRejectReport: (reportId: String, reason: String) -> Unit = { _, _ -> },
+    csvDataset: CsvExportDataset? = null,
+    exportedByName: String = "",
     onBackClick: () -> Unit = {}
 ) {
     var showRejectDialog by rememberSaveable { mutableStateOf(false) }
+    var showExportCsvSheet by rememberSaveable { mutableStateOf(false) }
     val periods = remember { listOf("7 Hari" to "7 hari", "30 Hari" to "30 hari", "3 Bulan" to "3 bulan") }
 
     Column(
@@ -103,7 +111,17 @@ fun OutletDetailContent(
         SBSubHeader(
             eyebrow = if (singleReport != null) "Laporan harian" else "Rekap seluruh outlet",
             title = if (singleReport != null) "Detail laporan" else "Detail seluruh laporan",
-            onBackClick = onBackClick
+            onBackClick = onBackClick,
+            trailingContent = if (csvDataset != null) {
+                {
+                    SBCsvExportIconButton(
+                        onClick = { showExportCsvSheet = true },
+                        contentDescription = "Export laporan ke CSV"
+                    )
+                }
+            } else {
+                null
+            }
         )
 
         if (singleReport == null && onPeriodSelected != null) {
@@ -594,6 +612,17 @@ fun OutletDetailContent(
                 showRejectDialog = false
                 onRejectReport(singleReport.id, reason)
             }
+        )
+    }
+
+    if (showExportCsvSheet && csvDataset != null) {
+        ReportCsvExportSheet(
+            dataset = csvDataset,
+            isOwner = true,
+            exportedByName = exportedByName,
+            initialPeriodPreset = mapOwnerPeriodLabelToCsvPreset(selectedPeriod),
+            singleReportId = singleReport?.id,
+            onDismiss = { showExportCsvSheet = false }
         )
     }
 }

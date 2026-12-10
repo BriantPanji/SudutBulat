@@ -71,7 +71,10 @@ import com.sudutcorp.sudutbulat.core.components.SBPhotoPreviewDialog
 import com.sudutcorp.sudutbulat.core.components.SBSectionCard
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
 import com.sudutcorp.sudutbulat.core.components.SBSubHeader
+import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
+import com.sudutcorp.sudutbulat.feature.report.ReportCsvExportSheet
+import com.sudutcorp.sudutbulat.feature.report.SBCsvExportIconButton
 import com.sudutcorp.sudutbulat.core.util.ProfileImageProcessor
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
 import com.sudutcorp.sudutbulat.data.model.Material
@@ -107,6 +110,7 @@ fun OwnerDetailOutletScreen(
         val targetId = outlet?.id ?: outletId
         uiState.reportListItems.filter { it.outletId == targetId }.take(3)
     }
+    var showExportCsvSheet by rememberSaveable { mutableStateOf(false) }
 
     OwnerDetailOutletContent(
         modifier = modifier,
@@ -119,6 +123,7 @@ fun OwnerDetailOutletScreen(
         onEditClick = {
             if (outlet != null) onEditOutletClick(outlet.id)
         },
+        onExportCsvClick = { showExportCsvSheet = true },
         onToggleOpenStatus = {
             if (outlet != null) onEvent(OwnerUiEvent.ToggleOutletOpenStatus(outlet.id))
         },
@@ -136,6 +141,37 @@ fun OwnerDetailOutletScreen(
         },
         onReportClick = onReportClick
     )
+
+    if (showExportCsvSheet && outlet != null) {
+        val exportDataset = remember(
+            uiState.reports,
+            uiState.reportProducts,
+            uiState.expenses,
+            uiState.damagedMaterials,
+            uiState.outlets,
+            uiState.products,
+            uiState.materials,
+            uiState.users
+        ) {
+            CsvExportDataset(
+                reports = uiState.reports,
+                reportProducts = uiState.reportProducts,
+                expenses = uiState.expenses,
+                damagedMaterials = uiState.damagedMaterials,
+                outlets = uiState.outlets,
+                products = uiState.products,
+                materials = uiState.materials,
+                users = uiState.users
+            )
+        }
+        ReportCsvExportSheet(
+            dataset = exportDataset,
+            isOwner = true,
+            exportedByName = uiState.ownerName,
+            initialOutletId = outlet.id,
+            onDismiss = { showExportCsvSheet = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -149,6 +185,7 @@ fun OwnerDetailOutletContent(
     isUpdatingPhoto: Boolean = false,
     onBackClick: () -> Unit = {},
     onEditClick: () -> Unit = {},
+    onExportCsvClick: () -> Unit = {},
     onToggleOpenStatus: () -> Unit = {},
     onSaveStaffAssignment: (Set<String>) -> Unit = {},
     onSaveRoutinePreset: (List<RoutinePresetItem>) -> Unit = {},
@@ -203,12 +240,21 @@ fun OwnerDetailOutletContent(
             onBackClick = onBackClick,
             trailingContent = if (outlet != null) {
                 {
-                    SBStatusBadge(
-                        text = "Edit",
-                        containerColor = SBColor.Primary_100,
-                        contentColor = SBColor.Primary_550,
-                        onClick = onEditClick
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SBCsvExportIconButton(
+                            onClick = onExportCsvClick,
+                            contentDescription = "Export CSV outlet $outletName"
+                        )
+                        SBStatusBadge(
+                            text = "Edit",
+                            containerColor = SBColor.Primary_100,
+                            contentColor = SBColor.Primary_550,
+                            onClick = onEditClick
+                        )
+                    }
                 }
             } else {
                 null

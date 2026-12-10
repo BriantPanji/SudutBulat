@@ -33,7 +33,8 @@ fun SBPageHeader(
     modifier: Modifier = Modifier,
     unreadNotificationCount: Int = 0,
     onNotificationClick: () -> Unit = {},
-    onBackClick: (() -> Unit)? = null
+    onBackClick: (() -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -75,10 +76,16 @@ fun SBPageHeader(
                 )
             }
         }
-        SBNotificationBellButton(
-            unreadCount = unreadNotificationCount,
-            onClick = onNotificationClick
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            trailingAction?.invoke()
+            SBNotificationBellButton(
+                unreadCount = unreadNotificationCount,
+                onClick = onNotificationClick
+            )
+        }
     }
 }
 

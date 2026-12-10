@@ -56,6 +56,7 @@ import com.sudutcorp.sudutbulat.core.components.SBPageHeader
 import com.sudutcorp.sudutbulat.core.components.SBSearchBar
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
 import com.sudutcorp.sudutbulat.core.components.SBStatusBadge
+import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.formatDecimal
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
@@ -107,6 +108,7 @@ fun OwnerReportContent(
     val periods = remember { listOf("7 Hari" to "7 hari", "30 Hari" to "30 hari", "3 Bulan" to "3 bulan") }
     var showOutletFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showExportCsvSheet by rememberSaveable { mutableStateOf(false) }
 
     val filteredReports = remember(
         uiState.reportListItems,
@@ -160,7 +162,13 @@ fun OwnerReportContent(
             eyebrow = "Owner",
             title = if (uiState.reportTabMode == ReportTabMode.SUMMARY) "Laporan" else "Daftar laporan",
             unreadNotificationCount = unreadNotificationCount,
-            onNotificationClick = onNotificationClick
+            onNotificationClick = onNotificationClick,
+            trailingAction = {
+                SBCsvExportIconButton(
+                    onClick = { showExportCsvSheet = true },
+                    contentDescription = "Export laporan ke CSV"
+                )
+            }
         )
 
         SBSegmentedTabs(
@@ -657,6 +665,39 @@ fun OwnerReportContent(
                 onEvent(OwnerUiEvent.ReportSpecificDateSelected(null))
                 showDatePicker = false
             }
+        )
+    }
+
+    if (showExportCsvSheet) {
+        val exportDataset = remember(
+            uiState.reports,
+            uiState.reportProducts,
+            uiState.expenses,
+            uiState.damagedMaterials,
+            uiState.outlets,
+            uiState.products,
+            uiState.materials,
+            uiState.users
+        ) {
+            CsvExportDataset(
+                reports = uiState.reports,
+                reportProducts = uiState.reportProducts,
+                expenses = uiState.expenses,
+                damagedMaterials = uiState.damagedMaterials,
+                outlets = uiState.outlets,
+                products = uiState.products,
+                materials = uiState.materials,
+                users = uiState.users
+            )
+        }
+        ReportCsvExportSheet(
+            dataset = exportDataset,
+            isOwner = true,
+            exportedByName = uiState.ownerName,
+            initialOutletId = uiState.reportOutletFilterId,
+            initialPeriodPreset = mapOwnerPeriodLabelToCsvPreset(uiState.selectedReportPeriod),
+            initialReviewFilter = uiState.reportReviewFilter,
+            onDismiss = { showExportCsvSheet = false }
         )
     }
 }

@@ -53,6 +53,7 @@ import com.sudutcorp.sudutbulat.core.components.SBFilterChipRow
 import com.sudutcorp.sudutbulat.core.components.SBPageHeader
 import com.sudutcorp.sudutbulat.core.components.SBSearchBar
 import com.sudutcorp.sudutbulat.core.components.SBSegmentedTabs
+import com.sudutcorp.sudutbulat.core.export.CsvExportDataset
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.core.util.buildInitials
 import com.sudutcorp.sudutbulat.core.util.formatRupiah
@@ -86,6 +87,8 @@ fun OutletReportScreen(
     var historySearchQuery by rememberSaveable { mutableStateOf("") }
     var historyFilterName by rememberSaveable { mutableStateOf(OutletReportHistoryFilter.ALL.name) }
     var detailReportId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showExportCsvSheet by rememberSaveable { mutableStateOf(false) }
+    var exportSingleReportId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val selectedHistoryFilter = remember(historyFilterName) {
         OutletReportHistoryFilter.entries.firstOrNull { it.name == historyFilterName }
@@ -162,7 +165,16 @@ fun OutletReportScreen(
                 eyebrow = eyebrow,
                 title = "Laporan Harian",
                 unreadNotificationCount = unreadNotificationCount,
-                onNotificationClick = onNotificationClick
+                onNotificationClick = onNotificationClick,
+                trailingAction = {
+                    SBCsvExportIconButton(
+                        onClick = {
+                            exportSingleReportId = null
+                            showExportCsvSheet = true
+                        },
+                        contentDescription = "Export laporan outlet ke CSV"
+                    )
+                }
             )
         }
 
@@ -334,6 +346,48 @@ fun OutletReportScreen(
             onEditClick = {
                 detailReportId = null
                 onEvent(OutletUiEvent.LoadExistingReportForEdit(detailItem.id))
+            },
+            onExportCsvClick = {
+                detailReportId = null
+                exportSingleReportId = detailItem.id
+                showExportCsvSheet = true
+            }
+        )
+    }
+
+    if (showExportCsvSheet) {
+        val exportDataset = remember(
+            uiState.rawReports,
+            uiState.rawReportProducts,
+            uiState.rawReportExpenses,
+            uiState.rawReportDamaged,
+            uiState.rawOutlets,
+            uiState.rawProducts,
+            uiState.rawMaterials,
+            uiState.rawUsers
+        ) {
+            CsvExportDataset(
+                reports = uiState.rawReports,
+                reportProducts = uiState.rawReportProducts,
+                expenses = uiState.rawReportExpenses,
+                damagedMaterials = uiState.rawReportDamaged,
+                outlets = uiState.rawOutlets,
+                products = uiState.rawProducts,
+                materials = uiState.rawMaterials,
+                users = uiState.rawUsers
+            )
+        }
+        ReportCsvExportSheet(
+            dataset = exportDataset,
+            isOwner = false,
+            exportedByName = uiState.staffName,
+            initialOutletId = uiState.assignedOutlet?.id,
+            initialPeriodPreset = mapOwnerPeriodLabelToCsvPreset(uiState.selectedReportPeriod),
+            singleReportId = exportSingleReportId,
+            lockedOutletName = eyebrow.substringBefore(" •"),
+            onDismiss = {
+                showExportCsvSheet = false
+                exportSingleReportId = null
             }
         )
     }
