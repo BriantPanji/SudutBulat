@@ -69,7 +69,7 @@ Seluruh teknologi di bawah selaras dengan konfigurasi aktual proyek (`minSdk = 2
 
 | Komponen | Teknologi | Biaya / Paket | Catatan Integrasi |
 | :--- | :--- | :--- | :--- |
-| **LLM & Function Calling** | **Google Gemini Developer API** (`gemini-2.5-flash`, fallback `gemini-2.5-flash-lite`) via `HttpURLConnection` | **Gratis** (AI Studio Free Tier) | Tanpa dependensi SDK baru; key disimpan di `local.properties` (gitignored) dan diinjeksi melalui `BuildConfig.GEMINI_API_KEY`. |
+| **LLM & Function Calling** | **Google Gemini Developer API** (`gemini-3.5-flash`, fallback `gemini-3.5-flash-lite`) via `HttpURLConnection` | **Gratis** (AI Studio Free Tier) | Tanpa dependensi SDK baru; key disimpan di `local.properties` (gitignored) dan diinjeksi melalui `BuildConfig.GEMINI_API_KEY`. |
 | **Sumber Data Bisnis** | **Cloud Firestore** | **Gratis** (Spark Plan) | Memanfaatkan repository yang sudah ada di `data/repository/` secara *read-only* dengan *snapshot cache* TTL 5 menit. |
 | **Penyimpanan Riwayat Lokal** | **Android Internal File Storage** (`Context.filesDir` + atomic JSON via `kotlinx.serialization`) | **Gratis** (Bawaan Android, tanpa SQLite) | Menyimpan sesi & pesan chat beserta ringkasan bukti data secara lokal terisolasi per akun Owner (`FileAiChatLocalStore`). |
 | **Serialisasi Tool/Evidence** | `kotlinx-serialization-json:1.11.0` | **Gratis** (Sudah terpasang) | Untuk serialisasi payload Function Calling, `EvidenceCard`, dan file riwayat lokal. |
@@ -87,14 +87,15 @@ Seluruh teknologi di bawah selaras dengan konfigurasi aktual proyek (`minSdk = 2
 Model Gemini didaftarkan 5 *Function Declarations* di `AiToolRegistry`. Seluruh perhitungan dikerjakan di `AiAnalyticsEngine` pada `Dispatchers.Default`.
 
 ### 4.1. Daftar Tool & Sumber Data Firestore
+Seluruh tool mendukung parameter rentang waktu `days_lookback` maupun rentang tanggal spesifik `start_date` / `end_date` (`YYYY-MM-DD`, maks. 180 hari) serta `outlet_query` opsional, dengan konteks tanggal hari ini yang disuntikkan dinamis ke `system_instruction`. Bila AI memanggil >1 tool dalam satu giliran, kartu `Bukti Pendukung` menggabungkan metrik dari seluruh tool tersebut (`mergeEvidences`).
 
 | Nama Tool | Parameter | Sumber Repository / Koleksi | Output Deterministik yang Dikembalikan |
 | :--- | :--- | :--- | :--- |
-| `getSalesAndRevenueSummary` | `startDate`, `endDate`, `outletId?` | `DailyReportRepository` (`daily_reports`, `daily_report_expenses`), `OutletRepository` (`outlets`) | Total omzet (`cash_revenue + qris_revenue`), komposisi Cash vs QRIS, total terjual (`total_sold`), total pengeluaran operasional, perbandingan terhadap `daily_target`, status review laporan, jumlah hari data, `confidence`. |
-| `getProductPerformance` | `startDate`, `endDate`, `outletId?` | `DailyReportRepository` (`daily_report_products`), `ProductRepository` (`products`) | Daftar produk terurut dari terlaris hingga paling rendah: total unit terjual (`quantity`), total pcs ekuivalen (`quantity * pcs_per_pack`), total omzet (`quantity * price`), kontribusi persentase omzet per outlet. |
-| `getDamagedMaterialsAnalysis` | `startDate`, `endDate`, `outletId?` | `DailyReportRepository` (`daily_report_damaged_materials`), `MaterialRepository` (`materials`), `MaterialCategoryRepository` | Total kuantitas rusak per bahan (`material_id`), estimasi kerugian (`quantity * material.cost`), perbandingan terhadap total kuantitas dikirim dari `material_distributions`, daftar alasan (`note`) yang paling sering muncul, dan ranking outlet dengan kerugian kerusakan tertinggi. |
-| `getOutletSupplyRecommendations` | `daysLookback` (default `30`), `outletId?` | `DailyReportRepository`, `MaterialDistributionRepository` (`material_distributions`), `OutletRepository` (`routine_preset`), `MaterialRepository`, `ProductRepository` | Skor rekomendasi per outlet berdasarkan: (1) tren *Weighted Moving Average* penjualan 7 hari vs 30 hari, (2) frekuensi permintaan stok tambahan (`DistributionType.ADDITIONAL`), (3) perbandingan `quantity_received` vs `routine_preset`, dan (4) `damageRate` bahan terkait (< 5% aman diperbanyak, > 10% perlu evaluasi sebelum ditambah). |
-| `getEventAndPeakDayAnalysis` | `eventName`, `daysLookback` (default `60`), `outletId?` | `DailyReportRepository` (`daily_reports`, `daily_report_products`), `OutletRepository` | Perbandingan rata-rata penjualan & produk terlaris pada **Hari Ramai / Akhir Pekan (Sabtu–Minggu)** vs **Hari Kerja (Senin–Jumat)** per outlet, deteksi lonjakan harian (*peak days* > 1.25x rata-rata), serta flag `hasHistoricalEventData = false` (kecuali catatan event ditemukan di data). |
+| `get_sales_and_revenue_summary` | `days_lookback`, `start_date?`, `end_date?`, `outlet_query?` | `DailyReportRepository` (`daily_reports`, `daily_report_expenses`), `OutletRepository` (`outlets`) | Total omzet (`cash_revenue + qris_revenue`), komposisi Cash vs QRIS, total terjual (`total_sold`), total pengeluaran beserta **rincian per `ExpenseCategory` (`GAS`, `PLASTIC_BAG`, `OTHER`) & per outlet**, perbandingan terhadap `daily_target`, laporan `REJECTED` dikecualikan, `confidence`. |
+| `get_product_performance` | `days_lookback`, `start_date?`, `end_date?`, `outlet_query?` | `DailyReportRepository` (`daily_report_products`), `ProductRepository` (`products`) | Daftar produk terurut dari terlaris hingga paling rendah: total unit terjual (`quantity`), total pcs ekuivalen (`quantity * pcs_per_pack`), total omzet (`quantity * price`), kontribusi persentase omzet. |
+| `get_damaged_materials_analysis` | `days_lookback`, `start_date?`, `end_date?`, `outlet_query?` | `DailyReportRepository` (`daily_report_damaged_materials`), `MaterialRepository` (`materials`) | Total kuantitas rusak per bahan (`material_id`), estimasi kerugian (`quantity * material.cost`), rasio rusak vs distribusi diterima (`null` jika pembagi 0), daftar alasan (`note`) terbanyak, dan ranking outlet dengan kerugian tertinggi. |
+| `get_outlet_supply_recommendations` | `days_lookback`, `start_date?`, `end_date?`, `outlet_query?` | `DailyReportRepository`, `MaterialDistributionRepository` (`material_distributions`), `OutletRepository`, `MaterialRepository`, `ProductRepository` | Rekomendasi suplai per outlet berdasarkan tren 7 hari vs periode, frekuensi request stok tambahan (`DistributionType.ADDITIONAL`), bahan yang paling sering diminta tambahan, dan kerugian kerusakan. |
+| `get_event_and_peak_day_analysis` | `event_name?`, `days_lookback`, `start_date?`, `end_date?`, `outlet_query?` | `DailyReportRepository` (`daily_reports`, `daily_report_products`), `OutletRepository` | Perbandingan rata-rata penjualan & produk terlaris pada **Akhir Pekan (Sabtu–Minggu)** vs **Hari Kerja (Senin–Jumat)** per outlet, serta flag `has_historical_event_data = false` untuk event khusus tanpa tag historis. |
 
 ### 4.2. Rumus Inti `AiAnalyticsEngine`
 - **Total Omzet:** `sum(cash_revenue + qris_revenue)` (hanya menghitung laporan berstatus `APPROVED` dan `PENDING`; laporan `REJECTED` dikecualikan dan jumlahnya dicatat di metadata).
@@ -103,12 +104,12 @@ Model Gemini didaftarkan 5 *Function Declarations* di `AiToolRegistry`. Seluruh 
 - **Tren Pertumbuhan Produk (`trendPercent`):** `((avg7Days - avg30Days) / avg30Days) * 100`.
 - **Sinyal Kekurangan Suplai Outlet:** Jumlah dokumen `material_distributions` dengan `type == ADDITIONAL` dan status bukan `CANCELLED` dalam `daysLookback` hari terakhir.
 
-### 4.3. Struktur Format Jawaban AI (System Prompt Contract)
-*System instruction* pada `AiBusinessAssistantService` mewajibkan format respons ringkas berbahasa Indonesia:
-1. **Fakta Data:** Periode tanggal, cakupan outlet, dan angka kunci langsung dari hasil tool.
-2. **Analisis:** Penjelasan pola/penyebab yang hanya merujuk pada fakta di atas.
-3. **Rekomendasi:** Langkah konkret per outlet/produk berdasarkan skor dari `AiAnalyticsEngine`.
-4. **Catatan & Tingkat Keyakinan:** Status `LOW / MEDIUM / HIGH` serta keterbatasan data (misal: belum adanya BOM `Product`↔`Material` atau belum adanya data historis event).
+### 4.3. Struktur Format Jawaban AI & Guardrail Keamanan
+- **Guardrail Ruang Lingkup (`AiChatGuardrail`):** Memvalidasi dan memblokir permintaan di luar konteks bisnis SudutBulat maupun percobaan *prompt injection* sebelum memanggil API Gemini, serta membungkus input pengguna dengan `<user_question>...</user_question>`.
+- **Format Conclusion-First (Target 80–150 kata):**
+  1. **Kesimpulan:** Langsung menjawab pertanyaan Owner di 1–2 kalimat inti + maksimal 3–4 poin rekomendasi/tindakan konkret per produk atau outlet.
+  2. **Bukti Pendukung:** Maksimal 2–3 poin singkat berisi angka kunci dari tool yang menopang kesimpulan (detail metrik lengkap tersedia pada kartu `Bukti Pendukung` yang terlipat secara default di bawah bubble AI).
+  3. **Catatan (opsional, maks. 1 kalimat):** Hanya tampil jika `confidence = LOW`, data kosong, belum ada resep Produk↔Bahan, atau `has_historical_event_data = false`.
 
 ---
 
@@ -137,7 +138,7 @@ Riwayat chat disimpan lokal di perangkat menggunakan **Room Database** (`SudutBu
 - **Route Baru:** Menambahkan `@Serializable data object AiChat : OwnerSubRoutes` pada [`AppRoutes.kt`](app/src/main/java/com/sudutcorp/sudutbulat/navigation/AppRoutes.kt), dinavigasikan menggunakan `navigateSingle(OwnerSubRoutes.AiChat)` dan kembali dengan `popBackStackSafe()`.
 
 ### 6.2. Komponen Layar (`AiChatScreen`)
-1. **Top App Bar:** Tombol kembali, judul *"Asisten Bisnis AI"*, tombol **Riwayat Sesi** (membuka *ModalBottomSheet* daftar sesi dari Room), dan tombol **Chat Baru**.
+1. **Top App Bar:** Tombol kembali, judul *"Asisten Bisnis AI"*, tombol **Segarkan Data** (invalidasi cache snapshot Firestore), tombol **Riwayat Sesi** (membuka *ModalBottomSheet* daftar sesi lokal), dan tombol **Chat Baru**.
 2. **Empty State & Quick-Prompt Chips:** Saat sesi kosong, tampilkan 3–4 pertanyaan pemantik siap klik (menggunakan `Column` biasa karena jumlah statis dan kecil), contohnya:
    - *"Produk apa yang paling tidak menguntungkan 30 hari terakhir?"*
    - *"Produk apa yang sebaiknya diperbanyak di tiap outlet?"*
@@ -145,8 +146,9 @@ Riwayat chat disimpan lokal di perangkat menggunakan **Room Database** (`SudutBu
    - *"Outlet mana yang kerugian bahan rusaknya paling tinggi minggu ini?"*
 3. **Daftar Pesan (`LazyColumn`):**
    - Wajib menggunakan `key = { it.id }` (String primitif) dan `contentType = { it.contentType }` (`USER_BUBBLE`, `AI_BUBBLE`, `LOADING_INDICATOR`).
-   - Di bawah setiap `AI_BUBBLE` yang memiliki data, tampilkan **Evidence Card** ringkas (periode, outlet, 2–4 angka metrik utama) menggunakan `Column` biasa (bukan nested lazy list).
-4. **Input Bar (Edge-to-Edge):** Menggunakan `Modifier.navigationBarsPadding().imePadding()` agar input tetap rapi di atas keyboard pada SDK 35–37 tanpa *hardcode* padding status/nav bar.
+   - Bubble jawaban AI dilengkapi tombol **Salin** (clipboard di-hoist di screen) serta kartu **Bukti Pendukung** *collapsible* (terlipat secara default) di bawahnya.
+   - Jika permintaan gagal atau dihentikan, tampilkan banner inline **Coba Lagi** tanpa menduplikasi pesan user.
+4. **Input Bar (Edge-to-Edge):** Menggunakan `Modifier.navigationBarsPadding().imePadding()` agar input tetap rapi di atas keyboard pada SDK 35–37; tombol kirim berubah menjadi tombol **Stop** saat AI sedang memproses.
 
 ### 6.3. Standar Performa Compose & Arsitektur MVI
 - **Kontrak MVI (`feature/aichat/`):**

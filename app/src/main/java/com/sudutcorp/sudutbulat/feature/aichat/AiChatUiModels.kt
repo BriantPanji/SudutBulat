@@ -55,13 +55,19 @@ data class AiChatUiState(
     val activeSessionId: String = "",
     val messages: List<AiChatMessageUi> = emptyList(),
     val isSending: Boolean = false,
-    val isHistorySheetOpen: Boolean = false
+    val isHistorySheetOpen: Boolean = false,
+    val lastFailedPrompt: String? = null,
+    val lastErrorMessage: String? = null
 )
 
 sealed interface AiChatUiEvent {
     data class SetOwnerContext(val ownerKey: String) : AiChatUiEvent
     data class SendMessage(val text: String) : AiChatUiEvent
     data class QuickPromptClicked(val prompt: String) : AiChatUiEvent
+    data object RetryLastMessage : AiChatUiEvent
+    data object StopGenerating : AiChatUiEvent
+    data object RefreshDataCache : AiChatUiEvent
+    data object MessageCopied : AiChatUiEvent
     data object CreateNewSession : AiChatUiEvent
     data class SelectSession(val sessionId: String) : AiChatUiEvent
     data class DeleteSession(val sessionId: String) : AiChatUiEvent

@@ -136,4 +136,52 @@ class AiAnalyticsEngineTest {
         assertFalse(result.payload["has_historical_event_data"]!!.jsonPrimitive.boolean)
         assertEquals(AiConfidenceLevel.LOW, result.evidence.confidence)
     }
+
+    @Test
+    fun salesSummary_filtersSpecificDateRangeAndBreaksDownExpensesByCategory() {
+        val result = engine.getSalesAndRevenueSummary(
+            snapshot = sampleSnapshot(),
+            startDateStr = "2026-12-05",
+            endDateStr = "2026-12-05"
+        )
+        val json = result.payload
+
+        // Only rep-1 (Dec 5) should match
+        assertEquals(1_200_000L, json["total_revenue_rp"]!!.jsonPrimitive.long)
+        assertEquals(50_000L, json["total_expenses_rp"]!!.jsonPrimitive.long)
+        val categories = json["expenses_by_category"]!!.jsonArray
+        assertEquals(1, categories.size)
+        assertEquals("GAS", categories[0].jsonObject["category"]!!.jsonPrimitive.content)
+        assertEquals(100, categories[0].jsonObject["share_percent"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun mergeEvidences_combinesMetricsAndTakesLowestConfidence() {
+        val ev1 = AiEvidenceCardUi(
+            periodLabel = "30 Hari Terakhir",
+            outletScope = "Semua Outlet (2)",
+            confidence = AiConfidenceLevel.HIGH,
+            metrics = listOf(
+                AiEvidenceMetricUi("Produk Terlaris", "Original"),
+                AiEvidenceMetricUi("Omzet Terendah", "Keju")
+            ),
+            note = "Catatan A."
+        )
+        val ev2 = AiEvidenceCardUi(
+            periodLabel = "30 Hari Terakhir",
+            outletScope = "Semua Outlet (2)",
+            confidence = AiConfidenceLevel.LOW,
+            metrics = listOf(
+                AiEvidenceMetricUi("Total Kerugian Rusak", "Rp 40.000"),
+                AiEvidenceMetricUi("Bahan Rugi Tertinggi", "Keju")
+            ),
+            note = "Catatan B."
+        )
+
+        val merged = GeminiAiChatClient.mergeEvidences(listOf(ev1, ev2))!!
+        assertEquals(AiConfidenceLevel.LOW, merged.confidence)
+        assertEquals(4, merged.metrics.size)
+        assertEquals("30 Hari Terakhir", merged.periodLabel)
+        assertTrue(merged.note!!.contains("Catatan A.") && merged.note!!.contains("Catatan B."))
+    }
 }

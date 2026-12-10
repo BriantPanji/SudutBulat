@@ -9,6 +9,8 @@ import com.sudutcorp.sudutbulat.data.local.PersistedAiChatMessage
 import com.sudutcorp.sudutbulat.data.local.PersistedAiChatSession
 import com.sudutcorp.sudutbulat.data.local.PersistedAiEvidenceCard
 import com.sudutcorp.sudutbulat.data.local.PersistedAiEvidenceMetric
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +41,8 @@ class AiChatViewModel(
     private val sessionsMap = LinkedHashMap<String, SessionRecord>()
     private var ownerScopeKey: String = "owner"
     private var loadedScopeKey: String? = null
+    private var activeRequestJob: Job? = null
+    private var activeRequestPrompt: String? = null
 
     private val _state = MutableStateFlow(AiChatUiState())
     val state: StateFlow<AiChatUiState> = _state.asStateFlow()
@@ -53,8 +57,14 @@ class AiChatViewModel(
     fun onEvent(event: AiChatUiEvent) {
         when (event) {
             is AiChatUiEvent.SetOwnerContext -> setOwnerContext(event.ownerKey)
-            is AiChatUiEvent.SendMessage -> sendMessage(event.text)
-            is AiChatUiEvent.QuickPromptClicked -> sendMessage(event.prompt)
+            is AiChatUiEvent.SendMessage -> sendMessage(event.text, appendUserBubble = true)
+            is AiChatUiEvent.QuickPromptClicked -> sendMessage(event.prompt, appendUserBubble = true)
+            AiChatUiEvent.RetryLastMessage -> retryLastMessage()
+            AiChatUiEvent.StopGenerating -> stopGenerating()
+            AiChatUiEvent.RefreshDataCache -> refreshDataCache()
+            AiChatUiEvent.MessageCopied -> {
+                _effects.trySend(AiChatUiEffect.ShowSnackbar("Jawaban disalin ke clipboard."))
+            }
             AiChatUiEvent.CreateNewSession -> createNewSession()
             is AiChatUiEvent.SelectSession -> selectSession(event.sessionId)
             is AiChatUiEvent.DeleteSession -> deleteSession(event.sessionId)
@@ -98,7 +108,7 @@ class AiChatViewModel(
         publishSessionState(activeId = freshSessionId)
     }
 
-    private fun sendMessage(rawText: String) {
+    private fun sendMessage(rawText: String, appendUserBubble: Boolean) {
         val prompt = rawText.trim()
         if (prompt.isEmpty() || _state.value.isSending) return
 
@@ -109,60 +119,122 @@ class AiChatViewModel(
             subtitle = "Hari ini",
             messages = emptyList()
         )
-        val historyBeforePrompt = existing.messages
-        val userMessage = AiChatMessageUi(
-            id = newMessageId(),
-            sender = AiMessageSender.USER,
-            content = prompt,
-            timestampLabel = timeProvider()
-        )
-        val updatedTitle = if (existing.messages.isEmpty()) {
-            prompt.take(44).let { if (prompt.length > 44) "$it…" else it }
+        val historyBeforePrompt = if (appendUserBubble) {
+            existing.messages
         } else {
-            existing.title
+            existing.messages.dropLastWhile { it.sender == AiMessageSender.USER }
         }
-        sessionsMap[activeId] = existing.copy(
-            title = updatedTitle,
-            subtitle = "Hari ini • ${userMessage.timestampLabel}",
-            messages = existing.messages + userMessage
-        )
-        publishSessionState(activeId = activeId, isSending = true)
-        persistNonEmptySessions()
 
-        viewModelScope.launch {
-            runCatching { assistantClient.generateReply(prompt, historyBeforePrompt) }
-                .onSuccess { reply ->
-                    val current = sessionsMap[activeId] ?: return@onSuccess
-                    val assistantMessage = AiChatMessageUi(
-                        id = newMessageId(),
-                        sender = AiMessageSender.ASSISTANT,
-                        content = reply.content,
-                        evidence = reply.evidence,
-                        timestampLabel = timeProvider()
-                    )
-                    sessionsMap[activeId] = current.copy(
-                        messages = current.messages + assistantMessage
-                    )
-                    publishSessionState(activeId = activeId, isSending = false)
-                    persistNonEmptySessions()
-                }
-                .onFailure { error ->
-                    runCatching { Log.e("SudutBulatAI", "AiChatViewModel sendMessage failed", error) }
-                    _state.update { it.copy(isSending = false) }
-                    _effects.trySend(
-                        AiChatUiEffect.ShowSnackbar(
-                            error.message ?: "Gagal memproses respons AI."
-                        )
-                    )
-                }
+        if (appendUserBubble) {
+            val userMessage = AiChatMessageUi(
+                id = newMessageId(),
+                sender = AiMessageSender.USER,
+                content = prompt,
+                timestampLabel = timeProvider()
+            )
+            val updatedTitle = if (existing.messages.isEmpty()) {
+                prompt.take(44).let { if (prompt.length > 44) "$it…" else it }
+            } else {
+                existing.title
+            }
+            sessionsMap[activeId] = existing.copy(
+                title = updatedTitle,
+                subtitle = "Hari ini • ${userMessage.timestampLabel}",
+                messages = existing.messages + userMessage
+            )
+            persistNonEmptySessions()
         }
+
+        activeRequestPrompt = prompt
+        publishSessionState(
+            activeId = activeId,
+            isSending = true,
+            lastFailedPrompt = null,
+            lastErrorMessage = null
+        )
+
+        activeRequestJob = viewModelScope.launch {
+            try {
+                val reply = assistantClient.generateReply(prompt, historyBeforePrompt)
+                val current = sessionsMap[activeId] ?: return@launch
+                val assistantMessage = AiChatMessageUi(
+                    id = newMessageId(),
+                    sender = AiMessageSender.ASSISTANT,
+                    content = reply.content,
+                    evidence = reply.evidence,
+                    timestampLabel = timeProvider()
+                )
+                sessionsMap[activeId] = current.copy(
+                    messages = current.messages + assistantMessage
+                )
+                activeRequestPrompt = null
+                publishSessionState(
+                    activeId = activeId,
+                    isSending = false,
+                    lastFailedPrompt = null,
+                    lastErrorMessage = null
+                )
+                persistNonEmptySessions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Throwable) {
+                runCatching { Log.e("SudutBulatAI", "AiChatViewModel sendMessage failed", error) }
+                val message = error.message ?: "Gagal memproses respons AI."
+                activeRequestPrompt = null
+                _state.update {
+                    it.copy(
+                        isSending = false,
+                        lastFailedPrompt = prompt,
+                        lastErrorMessage = message
+                    )
+                }
+                _effects.trySend(AiChatUiEffect.ShowSnackbar(message))
+            } finally {
+                activeRequestJob = null
+            }
+        }
+    }
+
+    private fun retryLastMessage() {
+        val failedPrompt = _state.value.lastFailedPrompt ?: return
+        val lastMessage = sessionsMap[_state.value.activeSessionId]?.messages?.lastOrNull()
+        val shouldAppend = lastMessage?.sender != AiMessageSender.USER || lastMessage.content != failedPrompt
+        sendMessage(failedPrompt, appendUserBubble = shouldAppend)
+    }
+
+    private fun stopGenerating() {
+        if (!_state.value.isSending) return
+        val cancelledPrompt = activeRequestPrompt
+        activeRequestJob?.cancel()
+        activeRequestJob = null
+        activeRequestPrompt = null
+        _state.update {
+            it.copy(
+                isSending = false,
+                lastFailedPrompt = cancelledPrompt,
+                lastErrorMessage = "Permintaan dihentikan."
+            )
+        }
+    }
+
+    private fun refreshDataCache() {
+        assistantClient.invalidateDataCache()
+        _effects.trySend(
+            AiChatUiEffect.ShowSnackbar("Data terbaru telah diperbarui.")
+        )
     }
 
     private fun createNewSession() {
         if (_state.value.isSending) return
         val active = sessionsMap[_state.value.activeSessionId]
         if (active != null && active.messages.isEmpty()) {
-            _state.update { it.copy(isHistorySheetOpen = false) }
+            _state.update {
+                it.copy(
+                    isHistorySheetOpen = false,
+                    lastFailedPrompt = null,
+                    lastErrorMessage = null
+                )
+            }
             return
         }
         val id = newSessionId()
@@ -172,12 +244,22 @@ class AiChatViewModel(
             subtitle = "Hari ini",
             messages = emptyList()
         )
-        publishSessionState(activeId = id, isHistorySheetOpen = false)
+        publishSessionState(
+            activeId = id,
+            isHistorySheetOpen = false,
+            lastFailedPrompt = null,
+            lastErrorMessage = null
+        )
     }
 
     private fun selectSession(sessionId: String) {
         if (_state.value.isSending || !sessionsMap.containsKey(sessionId)) return
-        publishSessionState(activeId = sessionId, isHistorySheetOpen = false)
+        publishSessionState(
+            activeId = sessionId,
+            isHistorySheetOpen = false,
+            lastFailedPrompt = null,
+            lastErrorMessage = null
+        )
     }
 
     private fun deleteSession(sessionId: String) {
@@ -199,7 +281,11 @@ class AiChatViewModel(
                 id
             }
         }
-        publishSessionState(activeId = nextActiveId)
+        publishSessionState(
+            activeId = nextActiveId,
+            lastFailedPrompt = null,
+            lastErrorMessage = null
+        )
         persistNonEmptySessions()
     }
 
@@ -216,7 +302,9 @@ class AiChatViewModel(
     private fun publishSessionState(
         activeId: String,
         isSending: Boolean = _state.value.isSending,
-        isHistorySheetOpen: Boolean = _state.value.isHistorySheetOpen
+        isHistorySheetOpen: Boolean = _state.value.isHistorySheetOpen,
+        lastFailedPrompt: String? = _state.value.lastFailedPrompt,
+        lastErrorMessage: String? = _state.value.lastErrorMessage
     ) {
         val activeMessages = sessionsMap[activeId]?.messages.orEmpty()
         val sessionSummaries = sessionsMap.values
@@ -236,7 +324,9 @@ class AiChatViewModel(
                 activeSessionId = activeId,
                 messages = activeMessages,
                 isSending = isSending,
-                isHistorySheetOpen = isHistorySheetOpen
+                isHistorySheetOpen = isHistorySheetOpen,
+                lastFailedPrompt = lastFailedPrompt,
+                lastErrorMessage = lastErrorMessage
             )
         }
     }

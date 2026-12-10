@@ -7,11 +7,13 @@ data class AiAssistantReply(
     val evidence: AiEvidenceCardUi? = null
 )
 
-fun interface AiChatAssistantClient {
+interface AiChatAssistantClient {
     suspend fun generateReply(
         prompt: String,
         history: List<AiChatMessageUi>
     ): AiAssistantReply
+
+    fun invalidateDataCache() {}
 }
 
 // shortcut: static mock responses retained for unit tests and offline previews

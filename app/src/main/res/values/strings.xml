@@ -19,6 +19,10 @@
     <string name="ai_chat_quick_prompt_4">Ringkas performa penjualan dan outlet terbaik dalam 30 hari terakhir.</string>
     <string name="ai_chat_input_placeholder">Tanya analisis bisnis…</string>
     <string name="ai_chat_send_cd">Kirim pesan</string>
+    <string name="ai_chat_stop_cd">Hentikan analisis</string>
+    <string name="ai_chat_copy_action">Salin</string>
+    <string name="ai_chat_retry_action">Coba Lagi</string>
+    <string name="ai_chat_refresh_data_cd">Perbarui data terbaru</string>
     <string name="ai_chat_typing">Menganalisis data bisnis…</string>
     <string name="ai_chat_assistant_label">Asisten SudutBulat</string>
     <string name="ai_chat_evidence_title">Bukti Pendukung</string>

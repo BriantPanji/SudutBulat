@@ -204,6 +204,7 @@ internal fun AiUserMessageBubble(
 @Composable
 internal fun AiAssistantMessageBubble(
     message: AiChatMessageUi,
+    onCopyClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -211,47 +212,65 @@ internal fun AiAssistantMessageBubble(
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(0.94f),
-            shape = RoundedCornerShape(
-                topStart = 4.dp,
-                topEnd = 18.dp,
-                bottomStart = 18.dp,
-                bottomEnd = 18.dp
-            ),
-            color = SBColor.Grey_100
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+        Box(modifier = Modifier.fillMaxWidth(0.94f)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(
+                    topStart = 4.dp,
+                    topEnd = 18.dp,
+                    bottomStart = 18.dp,
+                    bottomEnd = 18.dp
+                ),
+                color = SBColor.Grey_100
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_spark),
-                        contentDescription = null,
-                        tint = SBColor.Primary_550,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.ai_chat_assistant_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = SBColor.Grey_600
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = message.timestampLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SBColor.Grey_400
+                    Row(
+                        modifier = Modifier.padding(end = 36.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_spark),
+                            contentDescription = null,
+                            tint = SBColor.Primary_550,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${stringResource(R.string.ai_chat_assistant_label)} • ${message.timestampLabel}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = SBColor.Grey_600
+                        )
+                    }
+                    AiMarkdownText(
+                        content = message.content,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                AiMarkdownText(
-                    content = message.content,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            }
+
+            Surface(
+                onClick = { onCopyClick(message.content) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+                    .size(32.dp),
+                shape = CircleShape,
+                color = Color.White,
+                border = BorderStroke(1.dp, SBColor.Grey_200),
+                shadowElevation = 1.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_copy),
+                        contentDescription = stringResource(R.string.ai_chat_copy_action),
+                        tint = SBColor.Grey_600,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
 
@@ -511,11 +530,60 @@ internal fun AiTypingIndicatorBubble(
 }
 
 @Composable
+internal fun AiRetryErrorBanner(
+    errorMessage: String,
+    onRetryClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedCard(
+        modifier = modifier.fillMaxWidth(0.94f),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = SBColor.Error_100),
+        border = BorderStroke(1.dp, SBColor.Primary_200)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_warning),
+                contentDescription = null,
+                tint = SBColor.Primary_550,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = SBColor.Grey_700,
+                modifier = Modifier.weight(1f)
+            )
+            Surface(
+                onClick = onRetryClick,
+                shape = RoundedCornerShape(999.dp),
+                color = SBColor.Primary
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_chat_retry_action),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AiChatInputBar(
     inputText: String,
     isSending: Boolean,
     onInputChanged: (String) -> Unit,
     onSendClick: () -> Unit,
+    onStopClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val canSend = inputText.isNotBlank() && !isSending
@@ -565,20 +633,38 @@ internal fun AiChatInputBar(
                 )
             }
 
-            Surface(
-                onClick = { if (canSend) onSendClick() },
-                enabled = canSend,
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                color = if (canSend) SBColor.Primary else SBColor.Grey_200
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.arrow_up),
-                        contentDescription = stringResource(R.string.ai_chat_send_cd),
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (isSending) {
+                Surface(
+                    onClick = onStopClick,
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = SBColor.Primary_550
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.ai_chat_stop_cd),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    onClick = { if (canSend) onSendClick() },
+                    enabled = canSend,
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = if (canSend) SBColor.Primary else SBColor.Grey_200
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.arrow_up),
+                            contentDescription = stringResource(R.string.ai_chat_send_cd),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }

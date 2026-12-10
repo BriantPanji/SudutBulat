@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -32,6 +33,8 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -52,8 +55,9 @@ data class AiToolExecutionResult(
     val evidence: AiEvidenceCardUi
 )
 
-fun interface BusinessSnapshotProvider {
+interface BusinessSnapshotProvider {
     suspend fun getSnapshot(): AiBusinessSnapshot
+    fun invalidateCache() {}
 }
 
 class FirestoreBusinessSnapshotProvider(
@@ -67,8 +71,15 @@ class FirestoreBusinessSnapshotProvider(
 ) : BusinessSnapshotProvider {
 
     private val mutex = Mutex()
+    @Volatile
     private var cached: AiBusinessSnapshot? = null
+    @Volatile
     private var cachedAtMs: Long = 0L
+
+    override fun invalidateCache() {
+        cached = null
+        cachedAtMs = 0L
+    }
 
     override suspend fun getSnapshot(): AiBusinessSnapshot = mutex.withLock {
         val existing = cached
@@ -112,46 +123,88 @@ class AiAnalyticsEngine(
     private val zoneId: ZoneId = ZoneId.systemDefault()
 ) {
 
+    private val idLocale: Locale = Locale.forLanguageTag("id-ID")
+    private val rangeStartFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM", idLocale)
+    private val rangeFullFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", idLocale)
+
     suspend fun executeTool(
         toolName: String,
         args: JsonObject,
         snapshot: AiBusinessSnapshot
     ): AiToolExecutionResult = withContext(Dispatchers.Default) {
-        val days = (args["days_lookback"]?.toString()?.trim('"')?.toIntOrNull() ?: 30).coerceIn(1, 90)
-        val outletQuery = args["outlet_query"]?.toString()?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
-        val eventName = args["event_name"]?.toString()?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
+        val days = (args["days_lookback"]?.toString()?.trim('"')?.toIntOrNull() ?: 30).coerceIn(1, 180)
+        val startDate = args.cleanString("start_date")
+        val endDate = args.cleanString("end_date")
+        val outletQuery = args.cleanString("outlet_query")
+        val eventName = args.cleanString("event_name")
 
         when (toolName) {
-            TOOL_SALES_SUMMARY -> getSalesAndRevenueSummary(snapshot, days, outletQuery)
-            TOOL_PRODUCT_PERFORMANCE -> getProductPerformance(snapshot, days, outletQuery)
-            TOOL_DAMAGED_MATERIALS -> getDamagedMaterialsAnalysis(snapshot, days, outletQuery)
-            TOOL_SUPPLY_RECOMMENDATIONS -> getOutletSupplyRecommendations(snapshot, days, outletQuery)
-            TOOL_EVENT_PEAK_ANALYSIS -> getEventAndPeakDayAnalysis(snapshot, eventName, days.coerceAtLeast(30), outletQuery)
-            else -> getSalesAndRevenueSummary(snapshot, days, outletQuery)
+            TOOL_SALES_SUMMARY -> getSalesAndRevenueSummary(snapshot, days, outletQuery, startDate, endDate)
+            TOOL_PRODUCT_PERFORMANCE -> getProductPerformance(snapshot, days, outletQuery, startDate, endDate)
+            TOOL_DAMAGED_MATERIALS -> getDamagedMaterialsAnalysis(snapshot, days, outletQuery, startDate, endDate)
+            TOOL_SUPPLY_RECOMMENDATIONS -> getOutletSupplyRecommendations(snapshot, days, outletQuery, startDate, endDate)
+            TOOL_EVENT_PEAK_ANALYSIS -> getEventAndPeakDayAnalysis(
+                snapshot = snapshot,
+                eventName = eventName,
+                daysLookback = days.coerceAtLeast(30),
+                outletQuery = outletQuery,
+                startDateStr = startDate,
+                endDateStr = endDate
+            )
+            else -> getSalesAndRevenueSummary(snapshot, days, outletQuery, startDate, endDate)
         }
     }
 
     fun getSalesAndRevenueSummary(
         snapshot: AiBusinessSnapshot,
         daysLookback: Int = 30,
-        outletQuery: String? = null
+        outletQuery: String? = null,
+        startDateStr: String? = null,
+        endDateStr: String? = null
     ): AiToolExecutionResult {
+        val range = resolveDateRange(daysLookback, startDateStr, endDateStr)
         val scopedOutlets = resolveOutlets(snapshot.outlets, outletQuery)
         val outletIds = scopedOutlets.map { it.id }.toSet()
         val outletById = snapshot.outlets.associateBy { it.id }
 
-        val periodReports = filterReports(snapshot.reports, daysLookback, outletIds)
+        val periodReports = filterReports(snapshot.reports, range, outletIds)
         val rejectedCount = periodReports.count { it.reviewStatus == ReportReviewStatus.REJECTED }
         val validReports = periodReports.filter { it.reviewStatus != ReportReviewStatus.REJECTED }
-        val validReportIds = validReports.map { it.id }.toSet()
+        val reportById = validReports.associateBy { it.id }
 
         val totalCash = validReports.sumOf { it.cashRevenue }
         val totalQris = validReports.sumOf { it.qrisRevenue }
         val totalRevenue = totalCash + totalQris
         val totalSold = validReports.sumOf { it.totalSold }
-        val totalExpenses = snapshot.expenses
-            .filter { it.dailyReportId != null && it.dailyReportId in validReportIds }
-            .sumOf { it.amount }
+
+        val validExpenses = snapshot.expenses.filter { it.dailyReportId != null && it.dailyReportId in reportById }
+        val totalExpenses = validExpenses.sumOf { it.amount }
+
+        val expensesByCategory = validExpenses
+            .groupBy { it.category }
+            .map { (category, rows) ->
+                val amount = rows.sumOf { it.amount }
+                val sharePct = if (totalExpenses > 0L) ((amount * 100.0) / totalExpenses).roundToInt() else 0
+                Triple(category.name, amount, sharePct)
+            }
+            .sortedByDescending { it.second }
+
+        val expensesByOutlet = validReports.groupBy { it.outletId }.map { (oid, reps) ->
+            val repIds = reps.map { it.id }.toSet()
+            val outletExp = validExpenses.filter { it.dailyReportId in repIds }
+            val expSum = outletExp.sumOf { it.amount }
+            val revSum = reps.sumOf { it.totalRevenue }
+            val ratioPct = if (revSum > 0L) ((expSum * 1000.0) / revSum).roundToInt() / 10.0 else null
+            val topCat = outletExp.groupBy { it.category }
+                .maxByOrNull { (_, rows) -> rows.sumOf { it.amount } }
+                ?.key?.name
+            OutletExpenseRow(
+                outletName = outletById[oid]?.name ?: oid,
+                expenseRp = expSum,
+                expenseRatioPct = ratioPct,
+                topCategory = topCat
+            )
+        }.sortedByDescending { it.expenseRp }
 
         val distinctDays = validReports.map { it.date.toLocalDate(zoneId) }.distinct().size
         val confidence = confidenceForDays(distinctDays)
@@ -172,7 +225,9 @@ class AiAnalyticsEngine(
         val qrisPct = if (totalRevenue > 0L) 100 - cashPct else 0
 
         val payload = buildJsonObject {
-            put("period_days", daysLookback)
+            put("period_start", range.start.toString())
+            put("period_end", range.end.toString())
+            put("period_days", range.dayCount)
             put("outlet_scope", scopeLabel)
             put("valid_report_count", validReports.size)
             put("rejected_report_excluded", rejectedCount)
@@ -186,6 +241,25 @@ class AiAnalyticsEngine(
             put("total_items_sold", totalSold)
             put("total_expenses_rp", totalExpenses)
             put("net_after_expenses_rp", totalRevenue - totalExpenses)
+            put("expenses_by_category", buildJsonArray {
+                expensesByCategory.forEach { (cat, amount, sharePct) ->
+                    add(buildJsonObject {
+                        put("category", cat)
+                        put("amount_rp", amount)
+                        put("share_percent", sharePct)
+                    })
+                }
+            })
+            put("expenses_by_outlet", buildJsonArray {
+                expensesByOutlet.forEach { row ->
+                    add(buildJsonObject {
+                        put("outlet_name", row.outletName)
+                        put("expense_rp", row.expenseRp)
+                        if (row.expenseRatioPct != null) put("expense_ratio_to_revenue_percent", row.expenseRatioPct)
+                        if (row.topCategory != null) put("top_category", row.topCategory)
+                    })
+                }
+            })
             put("outlets_breakdown", buildJsonArray {
                 perOutlet.forEach { (name, rev, targetPct) ->
                     add(buildJsonObject {
@@ -197,14 +271,21 @@ class AiAnalyticsEngine(
             })
         }
 
+        val topExpCat = expensesByCategory.firstOrNull()
+        val expenseMetricValue = if (topExpCat != null && totalExpenses > 0L) {
+            "${formatRupiahCompact(totalExpenses)} (${topExpCat.first} ${topExpCat.third}%)"
+        } else {
+            formatRupiahCompact(totalExpenses)
+        }
+
         val evidence = AiEvidenceCardUi(
-            periodLabel = "$daysLookback Hari Terakhir",
+            periodLabel = range.label,
             outletScope = scopeLabel,
             confidence = confidence,
             metrics = listOf(
                 AiEvidenceMetricUi("Total Omzet", formatRupiahCompact(totalRevenue)),
                 AiEvidenceMetricUi("Terjual", "$totalSold pcs"),
-                AiEvidenceMetricUi("Pengeluaran", formatRupiahCompact(totalExpenses)),
+                AiEvidenceMetricUi("Pengeluaran", expenseMetricValue),
                 AiEvidenceMetricUi(
                     "Outlet Tertinggi",
                     topOutlet?.let { "${it.first} (${formatRupiahCompact(it.second)})" } ?: "Belum ada data"
@@ -222,13 +303,16 @@ class AiAnalyticsEngine(
     fun getProductPerformance(
         snapshot: AiBusinessSnapshot,
         daysLookback: Int = 30,
-        outletQuery: String? = null
+        outletQuery: String? = null,
+        startDateStr: String? = null,
+        endDateStr: String? = null
     ): AiToolExecutionResult {
+        val range = resolveDateRange(daysLookback, startDateStr, endDateStr)
         val scopedOutlets = resolveOutlets(snapshot.outlets, outletQuery)
         val outletIds = scopedOutlets.map { it.id }.toSet()
         val productById = snapshot.products.associateBy { it.id }
 
-        val validReports = filterReports(snapshot.reports, daysLookback, outletIds)
+        val validReports = filterReports(snapshot.reports, range, outletIds)
             .filter { it.reviewStatus != ReportReviewStatus.REJECTED }
         val validReportIds = validReports.map { it.id }.toSet()
         val distinctDays = validReports.map { it.date.toLocalDate(zoneId) }.distinct().size
@@ -258,7 +342,9 @@ class AiAnalyticsEngine(
         val lowest = grouped.lastOrNull()
 
         val payload = buildJsonObject {
-            put("period_days", daysLookback)
+            put("period_start", range.start.toString())
+            put("period_end", range.end.toString())
+            put("period_days", range.dayCount)
             put("outlet_scope", scopeLabel)
             put("distinct_days_with_data", distinctDays)
             put("confidence", confidence.name)
@@ -278,7 +364,7 @@ class AiAnalyticsEngine(
         }
 
         val evidence = AiEvidenceCardUi(
-            periodLabel = "$daysLookback Hari Terakhir",
+            periodLabel = range.label,
             outletScope = scopeLabel,
             confidence = confidence,
             metrics = listOf(
@@ -295,14 +381,17 @@ class AiAnalyticsEngine(
     fun getDamagedMaterialsAnalysis(
         snapshot: AiBusinessSnapshot,
         daysLookback: Int = 30,
-        outletQuery: String? = null
+        outletQuery: String? = null,
+        startDateStr: String? = null,
+        endDateStr: String? = null
     ): AiToolExecutionResult {
+        val range = resolveDateRange(daysLookback, startDateStr, endDateStr)
         val scopedOutlets = resolveOutlets(snapshot.outlets, outletQuery)
         val outletIds = scopedOutlets.map { it.id }.toSet()
         val outletById = snapshot.outlets.associateBy { it.id }
         val materialById = snapshot.materials.associateBy { it.id }
 
-        val validReports = filterReports(snapshot.reports, daysLookback, outletIds)
+        val validReports = filterReports(snapshot.reports, range, outletIds)
             .filter { it.reviewStatus != ReportReviewStatus.REJECTED }
         val reportById = validReports.associateBy { it.id }
         val distinctDays = validReports.map { it.date.toLocalDate(zoneId) }.distinct().size
@@ -310,7 +399,7 @@ class AiAnalyticsEngine(
         val scopeLabel = scopeLabel(scopedOutlets, outletQuery)
 
         val damagedInPeriod = snapshot.damagedMaterials.filter { it.dailyReportId in reportById }
-        val receivedByMaterial = receivedQtyByMaterial(snapshot.distributions, daysLookback, outletIds)
+        val receivedByMaterial = receivedQtyByMaterial(snapshot.distributions, range, outletIds)
 
         val byMaterial = damagedInPeriod.groupBy { it.materialId }.map { (materialId, rows) ->
             val mat = materialById[materialId]
@@ -342,7 +431,9 @@ class AiAnalyticsEngine(
         val topOutlet = byOutlet.firstOrNull()
 
         val payload = buildJsonObject {
-            put("period_days", daysLookback)
+            put("period_start", range.start.toString())
+            put("period_end", range.end.toString())
+            put("period_days", range.dayCount)
             put("outlet_scope", scopeLabel)
             put("distinct_days_with_data", distinctDays)
             put("confidence", confidence.name)
@@ -361,7 +452,7 @@ class AiAnalyticsEngine(
                             put("damage_rate_percent", "null (tidak ada data distribusi diterima)")
                         }
                         put("common_reasons", buildJsonArray {
-                            row.topReasons.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                            row.topReasons.forEach { add(JsonPrimitive(it)) }
                         })
                     })
                 }
@@ -377,7 +468,7 @@ class AiAnalyticsEngine(
         }
 
         val evidence = AiEvidenceCardUi(
-            periodLabel = "$daysLookback Hari Terakhir",
+            periodLabel = range.label,
             outletScope = scopeLabel,
             confidence = confidence,
             metrics = listOf(
@@ -394,21 +485,24 @@ class AiAnalyticsEngine(
     fun getOutletSupplyRecommendations(
         snapshot: AiBusinessSnapshot,
         daysLookback: Int = 30,
-        outletQuery: String? = null
+        outletQuery: String? = null,
+        startDateStr: String? = null,
+        endDateStr: String? = null
     ): AiToolExecutionResult {
+        val range = resolveDateRange(daysLookback, startDateStr, endDateStr)
         val scopedOutlets = resolveOutlets(snapshot.outlets, outletQuery)
         val outletIds = scopedOutlets.map { it.id }.toSet()
         val materialById = snapshot.materials.associateBy { it.id }
         val productById = snapshot.products.associateBy { it.id }
 
-        val validReports = filterReports(snapshot.reports, daysLookback, outletIds)
+        val validReports = filterReports(snapshot.reports, range, outletIds)
             .filter { it.reviewStatus != ReportReviewStatus.REJECTED }
-        val recent7Cutoff = todayProvider().minusDays(6)
+        val recent7Cutoff = range.end.minusDays(6)
         val distinctDays = validReports.map { it.date.toLocalDate(zoneId) }.distinct().size
         val confidence = confidenceForDays(distinctDays)
         val scopeLabel = scopeLabel(scopedOutlets, outletQuery)
 
-        val validDistributions = filterDistributions(snapshot.distributions, daysLookback, outletIds)
+        val validDistributions = filterDistributions(snapshot.distributions, range, outletIds)
             .filter { it.status != DistributionStatus.CANCELLED }
 
         val outletInsights = scopedOutlets.map { outlet ->
@@ -419,7 +513,7 @@ class AiAnalyticsEngine(
             val oProducts = snapshot.reportProducts.filter { it.dailyReportId in oReportIds }
             val topProducts = oProducts.groupBy { it.productId }.map { (pid, items) ->
                 val totalQty = items.sumOf { it.quantity }
-                val avgAll = totalQty.toDouble() / daysLookback.coerceAtLeast(1)
+                val avgAll = totalQty.toDouble() / range.dayCount.coerceAtLeast(1)
                 val avg7 = items.filter { it.dailyReportId in oRecent7Ids }.sumOf { it.quantity }.toDouble() / 7.0
                 val trendPct = if (avgAll > 0.0) (((avg7 - avgAll) / avgAll) * 100.0).roundToInt() else 0
                 Triple(productById[pid]?.name ?: pid, totalQty, trendPct)
@@ -449,7 +543,9 @@ class AiAnalyticsEngine(
         val busiest = outletInsights.firstOrNull()
 
         val payload = buildJsonObject {
-            put("period_days", daysLookback)
+            put("period_start", range.start.toString())
+            put("period_end", range.end.toString())
+            put("period_days", range.dayCount)
             put("outlet_scope", scopeLabel)
             put("distinct_days_with_data", distinctDays)
             put("confidence", confidence.name)
@@ -483,7 +579,7 @@ class AiAnalyticsEngine(
         }
 
         val evidence = AiEvidenceCardUi(
-            periodLabel = "$daysLookback Hari Terakhir",
+            periodLabel = range.label,
             outletScope = scopeLabel,
             confidence = confidence,
             metrics = listOf(
@@ -492,7 +588,7 @@ class AiAnalyticsEngine(
                 AiEvidenceMetricUi("Hari Data Laporan", "$distinctDays hari"),
                 AiEvidenceMetricUi("Outlet Dianalisis", "${outletInsights.size} outlet")
             ),
-            note = "Rekomendasi berdasarkan frekuensi request ADDITIONAL, tren 7 hari vs $daysLookback hari, dan kerugian kerusakan."
+            note = "Rekomendasi berdasarkan frekuensi request ADDITIONAL, tren 7 hari vs periode, dan kerugian kerusakan."
         )
         return AiToolExecutionResult(TOOL_SUPPLY_RECOMMENDATIONS, payload, evidence)
     }
@@ -501,14 +597,17 @@ class AiAnalyticsEngine(
         snapshot: AiBusinessSnapshot,
         eventName: String? = null,
         daysLookback: Int = 60,
-        outletQuery: String? = null
+        outletQuery: String? = null,
+        startDateStr: String? = null,
+        endDateStr: String? = null
     ): AiToolExecutionResult {
+        val range = resolveDateRange(daysLookback, startDateStr, endDateStr)
         val scopedOutlets = resolveOutlets(snapshot.outlets, outletQuery)
         val outletIds = scopedOutlets.map { it.id }.toSet()
         val outletById = snapshot.outlets.associateBy { it.id }
         val productById = snapshot.products.associateBy { it.id }
 
-        val validReports = filterReports(snapshot.reports, daysLookback, outletIds)
+        val validReports = filterReports(snapshot.reports, range, outletIds)
             .filter { it.reviewStatus != ReportReviewStatus.REJECTED }
         val distinctDays = validReports.map { it.date.toLocalDate(zoneId) }.distinct().size
         val scopeLabel = scopeLabel(scopedOutlets, outletQuery)
@@ -544,14 +643,15 @@ class AiAnalyticsEngine(
             (outletById[oid]?.name ?: oid) to (topProd?.let { (pid, items) -> "${productById[pid]?.name ?: pid} (${items.sumOf { it.quantity }})" } ?: "-")
         }
 
-        // Confidence is capped to LOW when asking about a named event with no historical event tag in Firestore
         val hasHistoricalEventData = false
         val confidence = if (!eventName.isNullOrBlank()) AiConfidenceLevel.LOW else confidenceForDays(distinctDays)
 
         val payload = buildJsonObject {
             put("requested_event", eventName ?: "Akhir Pekan / Hari Ramai")
             put("has_historical_event_data", hasHistoricalEventData)
-            put("period_days", daysLookback)
+            put("period_start", range.start.toString())
+            put("period_end", range.end.toString())
+            put("period_days", range.dayCount)
             put("outlet_scope", scopeLabel)
             put("distinct_days_with_data", distinctDays)
             put("confidence", confidence.name)
@@ -577,7 +677,7 @@ class AiAnalyticsEngine(
         }
 
         val evidence = AiEvidenceCardUi(
-            periodLabel = "$daysLookback Hari Terakhir",
+            periodLabel = range.label,
             outletScope = scopeLabel,
             confidence = confidence,
             metrics = listOf(
@@ -590,6 +690,38 @@ class AiAnalyticsEngine(
         )
         return AiToolExecutionResult(TOOL_EVENT_PEAK_ANALYSIS, payload, evidence)
     }
+
+    private fun resolveDateRange(
+        daysLookback: Int,
+        startDateStr: String?,
+        endDateStr: String?
+    ): DateRange {
+        val today = todayProvider()
+        val parsedStart = startDateStr?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val parsedEnd = endDateStr?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+        if (parsedStart != null || parsedEnd != null) {
+            val rawEnd = parsedEnd ?: today
+            val rawStart = parsedStart ?: rawEnd.minusDays((daysLookback - 1).toLong().coerceAtLeast(0L))
+            val (orderedStart, orderedEnd) = if (rawStart.isAfter(rawEnd)) rawEnd to rawStart else rawStart to rawEnd
+            val span = (ChronoUnit.DAYS.between(orderedStart, orderedEnd) + 1).toInt()
+            val clampedStart = if (span > 180) orderedEnd.minusDays(179) else orderedStart
+            val clampedSpan = (ChronoUnit.DAYS.between(clampedStart, orderedEnd) + 1).toInt()
+            val label = if (clampedStart == orderedEnd) {
+                orderedEnd.format(rangeFullFmt)
+            } else {
+                "${clampedStart.format(rangeStartFmt)} – ${orderedEnd.format(rangeFullFmt)}"
+            }
+            return DateRange(clampedStart, orderedEnd, label, clampedSpan)
+        }
+
+        val safeDays = daysLookback.coerceIn(1, 180)
+        val start = today.minusDays((safeDays - 1).toLong())
+        return DateRange(start, today, "$safeDays Hari Terakhir", safeDays)
+    }
+
+    private fun JsonObject.cleanString(key: String): String? =
+        this[key]?.toString()?.trim('"')?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
     private fun resolveOutlets(outlets: List<Outlet>, query: String?): List<Outlet> {
         if (query.isNullOrBlank()) return outlets
@@ -608,34 +740,32 @@ class AiAnalyticsEngine(
 
     private fun filterReports(
         reports: List<DailyReport>,
-        daysLookback: Int,
+        range: DateRange,
         outletIds: Set<String>
-    ): List<DailyReport> {
-        val cutoff = todayProvider().minusDays((daysLookback - 1).toLong().coerceAtLeast(0L))
-        return reports.filter { report ->
-            (outletIds.isEmpty() || report.outletId in outletIds) &&
-                !report.date.toLocalDate(zoneId).isBefore(cutoff)
-        }
+    ): List<DailyReport> = reports.filter { report ->
+        val reportDate = report.date.toLocalDate(zoneId)
+        (outletIds.isEmpty() || report.outletId in outletIds) &&
+            !reportDate.isBefore(range.start) &&
+            !reportDate.isAfter(range.end)
     }
 
     private fun filterDistributions(
         distributions: List<MaterialDistribution>,
-        daysLookback: Int,
+        range: DateRange,
         outletIds: Set<String>
-    ): List<MaterialDistribution> {
-        val cutoff = todayProvider().minusDays((daysLookback - 1).toLong().coerceAtLeast(0L))
-        return distributions.filter { dist ->
-            (outletIds.isEmpty() || dist.outletId in outletIds) &&
-                !dist.createdAt.toLocalDate(zoneId).isBefore(cutoff)
-        }
+    ): List<MaterialDistribution> = distributions.filter { dist ->
+        val distDate = dist.createdAt.toLocalDate(zoneId)
+        (outletIds.isEmpty() || dist.outletId in outletIds) &&
+            !distDate.isBefore(range.start) &&
+            !distDate.isAfter(range.end)
     }
 
     private fun receivedQtyByMaterial(
         distributions: List<MaterialDistribution>,
-        daysLookback: Int,
+        range: DateRange,
         outletIds: Set<String>
     ): Map<String, Int> {
-        val relevant = filterDistributions(distributions, daysLookback, outletIds)
+        val relevant = filterDistributions(distributions, range, outletIds)
             .filter {
                 it.status == DistributionStatus.RECEIVED ||
                     it.status == DistributionStatus.PARTIALLY_RECEIVED
@@ -660,9 +790,23 @@ class AiAnalyticsEngine(
         Instant.ofEpochSecond(seconds, nanoseconds.toLong()).atZone(zone).toLocalDate()
 
     private fun formatRupiahCompact(amount: Long): String {
-        val nf = NumberFormat.getIntegerInstance(Locale.forLanguageTag("id-ID"))
+        val nf = NumberFormat.getIntegerInstance(idLocale)
         return "Rp ${nf.format(amount)}"
     }
+
+    private data class DateRange(
+        val start: LocalDate,
+        val end: LocalDate,
+        val label: String,
+        val dayCount: Int
+    )
+
+    private data class OutletExpenseRow(
+        val outletName: String,
+        val expenseRp: Long,
+        val expenseRatioPct: Double?,
+        val topCategory: String?
+    )
 
     private data class ProductPerfRow(
         val productId: String,

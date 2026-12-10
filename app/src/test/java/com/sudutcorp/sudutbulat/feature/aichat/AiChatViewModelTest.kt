@@ -3,6 +3,7 @@ package com.sudutcorp.sudutbulat.feature.aichat
 import com.sudutcorp.sudutbulat.data.local.InMemoryAiChatLocalStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -100,5 +101,65 @@ class AiChatViewModelTest {
         advanceUntilIdle()
         assertNotEquals(firstSessionId, secondVm.state.value.activeSessionId)
         assertTrue(secondVm.state.value.sessions.none { it.id == firstSessionId })
+    }
+
+    @Test
+    fun retryLastMessage_retriesWithoutDuplicatingUserBubble() = runTest(testDispatcher) {
+        var attempts = 0
+        var cacheInvalidated = false
+        val flakyClient = object : AiChatAssistantClient {
+            override suspend fun generateReply(prompt: String, history: List<AiChatMessageUi>): AiAssistantReply {
+                attempts++
+                if (attempts == 1) throw IllegalStateException("Timeout")
+                return AiAssistantReply(
+                    content = "**Kesimpulan:** Berhasil.",
+                    evidence = AiEvidenceCardUi("7 Hari", "Semua", AiConfidenceLevel.MEDIUM, emptyList())
+                )
+            }
+
+            override fun invalidateDataCache() {
+                cacheInvalidated = true
+            }
+        }
+        val vm = AiChatViewModel(
+            assistantClient = flakyClient,
+            localStore = InMemoryAiChatLocalStore(),
+            timeProvider = { "10:00" }
+        )
+
+        vm.onEvent(AiChatUiEvent.SendMessage("Ringkas omzet"))
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.messages.size)
+        assertEquals("Ringkas omzet", vm.state.value.lastFailedPrompt)
+
+        vm.onEvent(AiChatUiEvent.RetryLastMessage)
+        advanceUntilIdle()
+        assertEquals(2, vm.state.value.messages.size)
+        assertEquals(null, vm.state.value.lastFailedPrompt)
+
+        vm.onEvent(AiChatUiEvent.RefreshDataCache)
+        assertTrue(cacheInvalidated)
+    }
+
+    @Test
+    fun stopGenerating_cancelsInFlightRequestAndAllowsRetry() = runTest(testDispatcher) {
+        val slowClient = object : AiChatAssistantClient {
+            override suspend fun generateReply(prompt: String, history: List<AiChatMessageUi>): AiAssistantReply {
+                delay(10_000L)
+                return AiAssistantReply("Selesai", null)
+            }
+        }
+        val vm = AiChatViewModel(
+            assistantClient = slowClient,
+            localStore = InMemoryAiChatLocalStore(),
+            timeProvider = { "10:00" }
+        )
+
+        vm.onEvent(AiChatUiEvent.SendMessage("Analisis minggu ini"))
+        assertTrue(vm.state.value.isSending)
+
+        vm.onEvent(AiChatUiEvent.StopGenerating)
+        assertFalse(vm.state.value.isSending)
+        assertEquals("Analisis minggu ini", vm.state.value.lastFailedPrompt)
     }
 }

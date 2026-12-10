@@ -16,6 +16,9 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val LOG_TAG = "SudutBulatAI"
 private const val PRIMARY_MODEL = "gemini-3.5-flash"
@@ -32,10 +35,16 @@ private const val READ_TIMEOUT_MS = 60_000
 class GeminiAiChatClient(
     private val apiKey: String,
     private val snapshotProvider: BusinessSnapshotProvider,
-    private val analyticsEngine: AiAnalyticsEngine = AiAnalyticsEngine()
+    private val analyticsEngine: AiAnalyticsEngine = AiAnalyticsEngine(),
+    private val todayProvider: () -> LocalDate = { LocalDate.now() }
 ) : AiChatAssistantClient {
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    override fun invalidateDataCache() {
+        snapshotProvider.invalidateCache()
+        logDebug("Snapshot cache invalidated")
+    }
 
     override suspend fun generateReply(
         prompt: String,
@@ -71,7 +80,7 @@ class GeminiAiChatClient(
             })
         }
 
-        var latestEvidence: AiEvidenceCardUi? = null
+        val collectedEvidences = mutableListOf<AiEvidenceCardUi>()
         var snapshotCache: AiBusinessSnapshot? = null
 
         repeat(MAX_TOOL_ROUNDS) {
@@ -89,7 +98,10 @@ class GeminiAiChatClient(
                     .trim()
                     .ifBlank { "Maaf, saya belum dapat menyusun analisis untuk pertanyaan tersebut." }
 
-                return AiAssistantReply(content = text, evidence = latestEvidence)
+                return AiAssistantReply(
+                    content = text,
+                    evidence = mergeEvidences(collectedEvidences)
+                )
             }
 
             // Record the model's functionCall turn
@@ -104,7 +116,7 @@ class GeminiAiChatClient(
                     val args = call["args"]?.jsonObject ?: JsonObject(emptyMap())
                     logDebug("Executing tool=$name args=$args")
                     val result = analyticsEngine.executeTool(name, args, snapshot)
-                    latestEvidence = result.evidence
+                    collectedEvidences += result.evidence
                     add(buildJsonObject {
                         put("functionResponse", buildJsonObject {
                             if (!callId.isNullOrBlank()) put("id", callId)
@@ -203,7 +215,7 @@ class GeminiAiChatClient(
     private fun buildRequestBody(contents: List<JsonObject>): JsonObject = buildJsonObject {
         put("system_instruction", buildJsonObject {
             put("parts", buildJsonArray {
-                add(buildJsonObject { put("text", SYSTEM_PROMPT) })
+                add(buildJsonObject { put("text", buildSystemPrompt(todayProvider())) })
             })
         })
         put("contents", JsonArray(contents))
@@ -222,44 +234,38 @@ class GeminiAiChatClient(
     }
 
     private fun toolDeclarations(): JsonArray = buildJsonArray {
+        val dateRangeParams = mapOf(
+            "days_lookback" to ("INTEGER" to "Rentang hari ke belakang (1-180, default 30). Diabaikan jika start_date/end_date diisi."),
+            "start_date" to ("STRING" to "Opsional: tanggal mulai inklusif format YYYY-MM-DD (misal 2026-11-01)."),
+            "end_date" to ("STRING" to "Opsional: tanggal akhir inklusif format YYYY-MM-DD (misal 2026-11-30)."),
+            "outlet_query" to ("STRING" to "Opsional: nama atau ID outlet tertentu.")
+        )
         add(
             functionDeclaration(
                 name = AiAnalyticsEngine.TOOL_SALES_SUMMARY,
-                description = "Ambil ringkasan omzet (Cash & QRIS), total terjual, pengeluaran operasional, dan pencapaian target per outlet.",
-                properties = mapOf(
-                    "days_lookback" to ("INTEGER" to "Rentang hari ke belakang (1-90, default 30)."),
-                    "outlet_query" to ("STRING" to "Opsional: nama atau ID outlet tertentu.")
-                )
+                description = "Ambil ringkasan omzet (Cash & QRIS), total terjual, rincian pengeluaran per kategori (GAS, PLASTIC_BAG, OTHER) & per outlet, serta pencapaian target per outlet.",
+                properties = dateRangeParams
             )
         )
         add(
             functionDeclaration(
                 name = AiAnalyticsEngine.TOOL_PRODUCT_PERFORMANCE,
                 description = "Ambil peringkat performa produk terjual (omzet, kuantitas, ekuivalen pcs, kontribusi %) untuk melihat produk paling laris atau paling rendah.",
-                properties = mapOf(
-                    "days_lookback" to ("INTEGER" to "Rentang hari ke belakang (1-90, default 30)."),
-                    "outlet_query" to ("STRING" to "Opsional: nama atau ID outlet tertentu.")
-                )
+                properties = dateRangeParams
             )
         )
         add(
             functionDeclaration(
                 name = AiAnalyticsEngine.TOOL_DAMAGED_MATERIALS,
                 description = "Analisis kerugian bahan mentah rusak/basi (kuantitas, estimasi rugi Rupiah, rasio rusak, alasan terbanyak, dan outlet tertinggi).",
-                properties = mapOf(
-                    "days_lookback" to ("INTEGER" to "Rentang hari ke belakang (1-90, default 30)."),
-                    "outlet_query" to ("STRING" to "Opsional: nama atau ID outlet tertentu.")
-                )
+                properties = dateRangeParams
             )
         )
         add(
             functionDeclaration(
                 name = AiAnalyticsEngine.TOOL_SUPPLY_RECOMMENDATIONS,
                 description = "Analisis rekomendasi produk/bahan yang perlu diperbanyak di setiap outlet berdasarkan tren 7 hari vs periode, frekuensi request stok tambahan (ADDITIONAL), dan kerugian rusak.",
-                properties = mapOf(
-                    "days_lookback" to ("INTEGER" to "Rentang hari ke belakang (7-90, default 30)."),
-                    "outlet_query" to ("STRING" to "Opsional: nama atau ID outlet tertentu.")
-                )
+                properties = dateRangeParams
             )
         )
         add(
@@ -267,10 +273,8 @@ class GeminiAiChatClient(
                 name = AiAnalyticsEngine.TOOL_EVENT_PEAK_ANALYSIS,
                 description = "Analisis pola penjualan akhir pekan/hari ramai per outlet untuk saran persiapan event khusus atau akhir pekan.",
                 properties = mapOf(
-                    "event_name" to ("STRING" to "Opsional: nama event yang ditanyakan owner, misal Ramadan, Lebaran, Natal, Tahun Baru, Akhir Pekan."),
-                    "days_lookback" to ("INTEGER" to "Rentang hari ke belakang (30-90, default 60)."),
-                    "outlet_query" to ("STRING" to "Opsional: nama atau ID outlet tertentu.")
-                )
+                    "event_name" to ("STRING" to "Opsional: nama event yang ditanyakan owner, misal Ramadan, Lebaran, Natal, Tahun Baru, Akhir Pekan.")
+                ) + dateRangeParams
             )
         )
     }
@@ -298,6 +302,54 @@ class GeminiAiChatClient(
     private data class HttpResult(val code: Int, val body: String)
 
     companion object {
+        private val idLocale: Locale = Locale.forLanguageTag("id-ID")
+        private val todayDisplayFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMMM yyyy", idLocale)
+
+        internal fun mergeEvidences(evidences: List<AiEvidenceCardUi>): AiEvidenceCardUi? {
+            if (evidences.isEmpty()) return null
+            if (evidences.size == 1) return evidences.first()
+
+            val periods = evidences.map { it.periodLabel }.distinct().joinToString(" • ")
+            val scopes = evidences.map { it.outletScope }.distinct().joinToString(" • ")
+            val conservativeConfidence = evidences.minBy {
+                when (it.confidence) {
+                    AiConfidenceLevel.LOW -> 0
+                    AiConfidenceLevel.MEDIUM -> 1
+                    AiConfidenceLevel.HIGH -> 2
+                }
+            }.confidence
+
+            val mergedMetrics = LinkedHashMap<String, AiEvidenceMetricUi>()
+            val perToolQuota = if (evidences.size >= 3) 2 else 3
+            evidences.forEach { ev ->
+                ev.metrics.take(perToolQuota).forEach { metric ->
+                    if (mergedMetrics.size < 6 && !mergedMetrics.containsKey(metric.label)) {
+                        mergedMetrics[metric.label] = metric
+                    }
+                }
+            }
+
+            val mergedNote = evidences
+                .mapNotNull { it.note?.trim()?.takeIf(String::isNotEmpty) }
+                .distinct()
+                .joinToString(" ")
+                .ifBlank { null }
+
+            return AiEvidenceCardUi(
+                periodLabel = periods,
+                outletScope = scopes,
+                confidence = conservativeConfidence,
+                metrics = mergedMetrics.values.toList(),
+                note = mergedNote
+            )
+        }
+
+        private fun buildSystemPrompt(today: LocalDate): String = """
+            Konteks Waktu: Tanggal hari ini adalah $today (${today.format(todayDisplayFmt)}). Gunakan tanggal ini saat menghitung rentang tanggal spesifik (start_date / end_date) untuk pertanyaan seperti "minggu ini", "minggu lalu", atau bulan tertentu.
+
+            $SYSTEM_PROMPT
+        """.trimIndent()
+
         private val SYSTEM_PROMPT = """
             Kamu adalah Asisten Analisis Bisnis eksklusif untuk Owner UMKM Tahu Bulat "SudutBulat".
 
