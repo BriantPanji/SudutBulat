@@ -1,6 +1,12 @@
 package com.sudutcorp.sudutbulat.navigation
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -38,6 +44,7 @@ import com.sudutcorp.sudutbulat.SudutBulatApplication
 import com.sudutcorp.sudutbulat.core.components.AIFab
 import com.sudutcorp.sudutbulat.core.components.SBNotificationToastHost
 import com.sudutcorp.sudutbulat.core.components.SBSnackbar
+import com.sudutcorp.sudutbulat.core.notification.PushNotificationPayload
 import com.sudutcorp.sudutbulat.data.DefaultAppContainer
 import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Role
@@ -92,9 +99,26 @@ fun MainScreen(
     modifier: Modifier = Modifier,
     userRole: Role = Role.OWNER,
     userEmail: String? = null,
+    pendingPushPayload: PushNotificationPayload? = null,
+    onConsumePushPayload: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
     val appContainer = remember(context) {
         (context.applicationContext as? SudutBulatApplication)?.container
             ?: DefaultAppContainer(context.applicationContext)
@@ -341,6 +365,28 @@ fun MainScreen(
                 }
             }
         }
+    }
+
+    LaunchedEffect(pendingPushPayload, userRole) {
+        val payload = pendingPushPayload ?: return@LaunchedEffect
+        if (payload.isAnomalySummary) {
+            onOpenNotifications()
+        } else {
+            onHandleNotificationClick(
+                NotificationItemUi(
+                    id = payload.notificationId,
+                    title = "",
+                    description = "",
+                    timeLabel = "",
+                    type = payload.type,
+                    isRead = false,
+                    targetOutletId = payload.targetOutletId,
+                    targetReportId = payload.targetReportId,
+                    targetDistributionId = payload.targetDistributionId
+                )
+            )
+        }
+        onConsumePushPayload()
     }
 
     Box(modifier = modifier.fillMaxSize()) {

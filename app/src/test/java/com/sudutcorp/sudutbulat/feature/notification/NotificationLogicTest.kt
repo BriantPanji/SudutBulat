@@ -2,7 +2,9 @@ package com.sudutcorp.sudutbulat.feature.notification
 
 import com.google.firebase.Timestamp
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
+import com.sudutcorp.sudutbulat.data.local.AnomalyAlertState
 import com.sudutcorp.sudutbulat.data.local.InMemoryNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.InMemoryPushNotificationStore
 import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Role
@@ -21,6 +23,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -219,5 +223,213 @@ class NotificationLogicTest {
 
         assertEquals(3, vm2.state.value.unreadCount)
         assertEquals(listOf("notif_3"), vm2.state.value.activeToasts.map { it.id })
+    }
+
+    @Test
+    fun evaluateCriticalPushes_onlyAllowsCriticalTypesAndRespects24HourWindow() {
+        val now = 1_700_000_000L
+        val notifications = listOf(
+            AppNotification(
+                id = "arrived_recent",
+                title = "Kurir sampai",
+                type = NotificationType.DISTRIBUTION_ARRIVED,
+                recipientRole = Role.OUTLET,
+                isRead = false,
+                createdAt = Timestamp(now - 600, 0)
+            ),
+            AppNotification(
+                id = "sent_non_critical",
+                title = "Distribusi dikirim",
+                type = NotificationType.DISTRIBUTION_SENT,
+                recipientRole = Role.OUTLET,
+                isRead = false,
+                createdAt = Timestamp(now - 300, 0)
+            ),
+            AppNotification(
+                id = "approved_non_critical",
+                title = "Laporan disetujui",
+                type = NotificationType.REPORT_APPROVED,
+                recipientRole = Role.OUTLET,
+                isRead = false,
+                createdAt = Timestamp(now - 200, 0)
+            ),
+            AppNotification(
+                id = "rejected_stale",
+                title = "Laporan ditolak lama",
+                type = NotificationType.REPORT_REJECTED,
+                recipientRole = Role.OUTLET,
+                isRead = false,
+                createdAt = Timestamp(now - DIRECT_PUSH_MAX_AGE_SECONDS - 60, 0)
+            ),
+            AppNotification(
+                id = "rejected_already_pushed",
+                title = "Distribusi ditolak",
+                type = NotificationType.DISTRIBUTION_REJECTED,
+                recipientRole = Role.OUTLET,
+                isRead = false,
+                createdAt = Timestamp(now - 100, 0)
+            )
+        )
+
+        val result = evaluateCriticalPushes(
+            filteredNotifications = notifications,
+            role = Role.OUTLET,
+            alreadyPushedIds = setOf("rejected_already_pushed"),
+            anomalyAlertState = AnomalyAlertState(),
+            nowEpochSeconds = now
+        )
+
+        assertEquals(listOf("arrived_recent"), result.directPushes.map { it.id })
+        assertNull(result.anomalySummary)
+    }
+
+    @Test
+    fun evaluateCriticalPushes_ownerAnomalyThresholdTriggersAboveFiveDeduplicatesAndRearms() {
+        val now = 1_700_000_000L
+        fun makeAnomalies(count: Int) = (1..count).map { idx ->
+            AppNotification(
+                id = "anom_$idx",
+                title = "Anomali $idx",
+                type = NotificationType.REPORT_ANOMALY,
+                recipientRole = Role.OWNER,
+                isRead = false,
+                createdAt = Timestamp(now - (100 - idx), 0)
+            )
+        }
+
+        // 5 unread anomalies -> must NOT push
+        val atFive = evaluateCriticalPushes(
+            filteredNotifications = makeAnomalies(5),
+            role = Role.OWNER,
+            alreadyPushedIds = emptySet(),
+            anomalyAlertState = AnomalyAlertState(),
+            nowEpochSeconds = now
+        )
+        assertTrue(atFive.directPushes.isEmpty())
+        assertNull(atFive.anomalySummary)
+
+        // 6 unread anomalies -> triggers 1 summary push
+        val atSix = evaluateCriticalPushes(
+            filteredNotifications = makeAnomalies(6),
+            role = Role.OWNER,
+            alreadyPushedIds = emptySet(),
+            anomalyAlertState = atFive.nextAnomalyAlertState,
+            nowEpochSeconds = now
+        )
+        assertNotNull(atSix.anomalySummary)
+        assertEquals(6, atSix.anomalySummary?.unreadCount)
+
+        // Same 6 unread anomalies re-evaluated -> no duplicate push
+        val repeatSix = evaluateCriticalPushes(
+            filteredNotifications = makeAnomalies(6),
+            role = Role.OWNER,
+            alreadyPushedIds = emptySet(),
+            anomalyAlertState = atSix.nextAnomalyAlertState,
+            nowEpochSeconds = now
+        )
+        assertNull(repeatSix.anomalySummary)
+
+        // 7th unread anomaly arrives -> updates summary push
+        val atSeven = evaluateCriticalPushes(
+            filteredNotifications = makeAnomalies(7),
+            role = Role.OWNER,
+            alreadyPushedIds = emptySet(),
+            anomalyAlertState = repeatSix.nextAnomalyAlertState,
+            nowEpochSeconds = now
+        )
+        assertNotNull(atSeven.anomalySummary)
+        assertEquals(7, atSeven.anomalySummary?.unreadCount)
+
+        // Owner reads anomalies down to 3 -> re-arms state
+        val afterRead = evaluateCriticalPushes(
+            filteredNotifications = makeAnomalies(3),
+            role = Role.OWNER,
+            alreadyPushedIds = emptySet(),
+            anomalyAlertState = atSeven.nextAnomalyAlertState,
+            nowEpochSeconds = now
+        )
+        assertNull(afterRead.anomalySummary)
+        assertEquals(0, afterRead.nextAnomalyAlertState.lastAlertedCount)
+
+        // Rises back to 6 -> fires again
+        val reTriggered = evaluateCriticalPushes(
+            filteredNotifications = makeAnomalies(6),
+            role = Role.OWNER,
+            alreadyPushedIds = emptySet(),
+            anomalyAlertState = afterRead.nextAnomalyAlertState,
+            nowEpochSeconds = now
+        )
+        assertNotNull(reTriggered.anomalySummary)
+        assertEquals(6, reTriggered.anomalySummary?.unreadCount)
+    }
+
+    @Test
+    fun notificationViewModel_dispatchesCriticalPushOnceAndPersistsAcrossRestart() = runTest {
+        val now = 1_700_000_000L
+        val notificationsFlow = MutableStateFlow(
+            listOf(
+                AppNotification(
+                    id = "req_1",
+                    title = "Permintaan distribusi tambahan",
+                    description = "Outlet Sudirman meminta stok",
+                    type = NotificationType.DISTRIBUTION_REQUESTED,
+                    recipientRole = Role.WAREHOUSE,
+                    isRead = false,
+                    createdAt = Timestamp(now - 60, 0)
+                ),
+                AppNotification(
+                    id = "conf_1",
+                    title = "Distribusi diterima",
+                    description = "Diterima lengkap",
+                    type = NotificationType.DISTRIBUTION_CONFIRMED,
+                    recipientRole = Role.WAREHOUSE,
+                    isRead = false,
+                    createdAt = Timestamp(now - 30, 0)
+                )
+            )
+        )
+        val usersFlow = MutableStateFlow<List<User>>(emptyList())
+        val fakeNotifRepo = object : NotificationRepository() {
+            override fun getNotificationsFlow(): Flow<List<AppNotification>> = notificationsFlow
+            override suspend fun markAsRead(notificationId: String): Result<Unit> = Result.success(Unit)
+            override suspend fun markAllAsRead(notificationIds: List<String>): Result<Unit> = Result.success(Unit)
+        }
+        val fakeUserRepo = UserRepository(
+            object : UserRemoteDataSource(firestore = null) {
+                override fun getAllUsersFlow(): Flow<List<User>> = usersFlow
+            }
+        )
+        val persistentPushStore = InMemoryPushNotificationStore()
+        val dispatched = mutableListOf<CriticalPushEvaluation>()
+
+        val vm1 = NotificationViewModel(
+            notificationRepository = fakeNotifRepo,
+            userRepository = fakeUserRepo,
+            authRepository = AuthRepository(),
+            toastStore = InMemoryNotificationToastStore(),
+            pushStore = persistentPushStore,
+            onDispatchCriticalPush = { dispatched.add(it) },
+            clockEpochSeconds = { now }
+        )
+        vm1.onEvent(NotificationUiEvent.SetActiveContext(Role.WAREHOUSE, "gudang@sudutbulat.id"))
+        advanceUntilIdle()
+
+        assertEquals(1, dispatched.size)
+        assertEquals(listOf("req_1"), dispatched.first().directPushes.map { it.id })
+
+        // Restart ViewModel with same pushStore -> must not re-push req_1
+        val vm2 = NotificationViewModel(
+            notificationRepository = fakeNotifRepo,
+            userRepository = fakeUserRepo,
+            authRepository = AuthRepository(),
+            toastStore = InMemoryNotificationToastStore(),
+            pushStore = persistentPushStore,
+            onDispatchCriticalPush = { dispatched.add(it) },
+            clockEpochSeconds = { now }
+        )
+        vm2.onEvent(NotificationUiEvent.SetActiveContext(Role.WAREHOUSE, "gudang@sudutbulat.id"))
+        advanceUntilIdle()
+
+        assertEquals(1, dispatched.size)
     }
 }

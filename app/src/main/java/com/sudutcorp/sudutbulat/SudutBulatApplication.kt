@@ -8,6 +8,7 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
+import com.sudutcorp.sudutbulat.core.notification.CriticalPushNotifier
 import com.sudutcorp.sudutbulat.data.AppContainer
 import com.sudutcorp.sudutbulat.data.DefaultAppContainer
 import org.maplibre.android.MapLibre
@@ -21,6 +22,7 @@ class SudutBulatApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         MapLibre.getInstance(this)
+        CriticalPushNotifier.ensureChannel(this)
         container = DefaultAppContainer(applicationContext)
     }
 

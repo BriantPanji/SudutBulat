@@ -80,6 +80,7 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.0")
     implementation("com.cloudinary:cloudinary-android:3.1.2")
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.maplibre.android.sdk)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

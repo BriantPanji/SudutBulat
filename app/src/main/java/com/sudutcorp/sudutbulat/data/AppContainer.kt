@@ -5,13 +5,17 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sudutcorp.sudutbulat.BuildConfig
+import com.sudutcorp.sudutbulat.core.notification.CriticalPushNotifier
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.local.AiChatLocalStore
 import com.sudutcorp.sudutbulat.data.local.DataStoreNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.DataStorePushNotificationStore
 import com.sudutcorp.sudutbulat.data.local.FileAiChatLocalStore
 import com.sudutcorp.sudutbulat.data.local.InMemoryAiChatLocalStore
 import com.sudutcorp.sudutbulat.data.local.InMemoryNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.InMemoryPushNotificationStore
 import com.sudutcorp.sudutbulat.data.local.NotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.PushNotificationStore
 import com.sudutcorp.sudutbulat.data.remote.CloudinaryMediaUploader
 import com.sudutcorp.sudutbulat.data.remote.DailyReportRemoteDataSource
 import com.sudutcorp.sudutbulat.data.remote.MaterialCategoryRemoteDataSource
@@ -55,6 +59,8 @@ interface AppContainer {
     val dailyReportRepository: DailyReportRepository
     val notificationRepository: NotificationRepository
     val notificationToastStore: NotificationToastStore
+    val pushNotificationStore: PushNotificationStore
+    val criticalPushNotifier: CriticalPushNotifier?
     val aiChatLocalStore: AiChatLocalStore
     val viewModelFactory: ViewModelProvider.Factory
 }
@@ -120,6 +126,18 @@ class DefaultAppContainer(
         } else {
             InMemoryNotificationToastStore()
         }
+    }
+
+    override val pushNotificationStore: PushNotificationStore by lazy {
+        if (context != null) {
+            DataStorePushNotificationStore(context)
+        } else {
+            InMemoryPushNotificationStore()
+        }
+    }
+
+    override val criticalPushNotifier: CriticalPushNotifier? by lazy {
+        context?.let { CriticalPushNotifier(it) }
     }
 
     override val aiChatLocalStore: AiChatLocalStore by lazy {
@@ -203,7 +221,11 @@ class DefaultAppContainer(
                     notificationRepository = notificationRepository,
                     userRepository = userRepository,
                     authRepository = authRepository,
-                    toastStore = notificationToastStore
+                    toastStore = notificationToastStore,
+                    pushStore = pushNotificationStore,
+                    onDispatchCriticalPush = { evaluation ->
+                        criticalPushNotifier?.dispatch(evaluation)
+                    }
                 )
             }
             initializer {

@@ -10,6 +10,9 @@ open class NotificationRepository(
     open fun getNotificationsFlow(): Flow<List<AppNotification>> =
         remoteDataSource.getNotificationsFlow()
 
+    open suspend fun getRecentNotificationsOnce(): Result<List<AppNotification>> =
+        remoteDataSource.getRecentNotificationsOnce()
+
     open suspend fun createNotification(notification: AppNotification): Result<String> =
         remoteDataSource.createNotification(notification)
 

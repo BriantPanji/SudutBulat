@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +51,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sudutcorp.sudutbulat.R
+import com.sudutcorp.sudutbulat.core.notification.CriticalNotificationWorkScheduler
+import com.sudutcorp.sudutbulat.core.notification.PushNotificationPayload
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.auth.SessionVerificationResult
@@ -99,8 +102,11 @@ fun AppNavigation(
     navController: NavHostController = rememberNavController(),
     userRole: Role? = null,
     authRepository: AuthRepository = remember { AuthRepository() },
+    pendingPushPayload: PushNotificationPayload? = null,
+    onConsumePushPayload: () -> Unit = {},
     onSessionResolved: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var retryCounter by remember { mutableIntStateOf(0) }
     var sessionState by remember(userRole) {
         mutableStateOf<SessionGateState>(
@@ -148,6 +154,7 @@ fun AppNavigation(
                 message = gate.message,
                 onRetry = { retryCounter++ },
                 onLogout = {
+                    CriticalNotificationWorkScheduler.cancel(context)
                     authRepository.logout()
                     sessionState = SessionGateState.LoggedOut()
                 },
@@ -207,6 +214,7 @@ fun AppNavigation(
                     loginBannerError = null
                     currentRole = resolvedRole
                     currentEmail = authRepository.getCurrentUserEmail()
+                    CriticalNotificationWorkScheduler.schedule(context)
                     navController.navigateSingle(AppRoutes.Main) {
                         popUpTo<AppRoutes.Login> {
                             inclusive = true
@@ -225,10 +233,16 @@ fun AppNavigation(
                     }
                 }
             } else {
+                LaunchedEffect(verifiedRole) {
+                    CriticalNotificationWorkScheduler.schedule(context)
+                }
                 MainScreen(
                     userRole = verifiedRole,
                     userEmail = currentEmail,
+                    pendingPushPayload = pendingPushPayload,
+                    onConsumePushPayload = onConsumePushPayload,
                     onLogout = {
+                        CriticalNotificationWorkScheduler.cancel(context)
                         authRepository.logout()
                         currentRole = null
                         currentEmail = null

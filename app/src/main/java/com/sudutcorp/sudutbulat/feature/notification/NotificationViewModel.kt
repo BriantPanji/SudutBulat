@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sudutcorp.sudutbulat.data.auth.AuthRepository
 import com.sudutcorp.sudutbulat.data.local.InMemoryNotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.InMemoryPushNotificationStore
 import com.sudutcorp.sudutbulat.data.local.NotificationToastStore
+import com.sudutcorp.sudutbulat.data.local.PushNotificationStore
 import com.sudutcorp.sudutbulat.data.model.AppNotification
 import com.sudutcorp.sudutbulat.data.model.NotificationType
 import com.sudutcorp.sudutbulat.data.model.Role
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -118,7 +122,10 @@ class NotificationViewModel(
     private val notificationRepository: NotificationRepository,
     private val userRepository: UserRepository,
     private val authRepository: AuthRepository,
-    private val toastStore: NotificationToastStore = InMemoryNotificationToastStore()
+    private val toastStore: NotificationToastStore = InMemoryNotificationToastStore(),
+    private val pushStore: PushNotificationStore = InMemoryPushNotificationStore(),
+    private val onDispatchCriticalPush: (CriticalPushEvaluation) -> Unit = {},
+    private val clockEpochSeconds: () -> Long = { System.currentTimeMillis() / 1000L }
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NotificationUiState())
@@ -130,6 +137,8 @@ class NotificationViewModel(
     private var hasLoadedPersistedToastIds: Boolean = false
     private var activeToastScopeKey: String? = null
     private var toastStoreJob: Job? = null
+    private val pushEvaluationMutex = Mutex()
+    private var hasExplicitContext: Boolean = false
 
     private val timeFormatter = SimpleDateFormat("dd MMM, HH.mm", Locale.forLanguageTag("id-ID"))
 
@@ -190,6 +199,7 @@ class NotificationViewModel(
                     _state.update { current ->
                         recompute(current.copy(rawNotifications = list, isLoading = false))
                     }
+                    schedulePushEvaluation(_state.value)
                 }
         }
         viewModelScope.launch {
@@ -199,19 +209,77 @@ class NotificationViewModel(
                     _state.update { current ->
                         recompute(current.copy(rawUsers = users))
                     }
+                    schedulePushEvaluation(_state.value)
                 }
+        }
+    }
+
+    private fun schedulePushEvaluation(snapshot: NotificationUiState) {
+        if (!hasExplicitContext || snapshot.isLoading) return
+        val email = snapshot.activeUserEmail?.takeIf { it.isNotBlank() } ?: authRepository.getCurrentUserEmail()
+        val matchedUser = snapshot.rawUsers.firstOrNull {
+            !email.isNullOrBlank() && it.email.equals(email, ignoreCase = true)
+        }
+        // Wait for outlet staff user profile before pushing so we never alert for another outlet.
+        if (snapshot.activeRole == Role.OUTLET && matchedUser == null && snapshot.rawUsers.isEmpty()) return
+
+        val filtered = filterNotificationsForContext(
+            notifications = snapshot.rawNotifications,
+            role = snapshot.activeRole,
+            currentUser = matchedUser
+        )
+        val scopeKey = buildToastScopeKey(email, snapshot.activeRole)
+        val role = snapshot.activeRole
+
+        viewModelScope.launch {
+            pushEvaluationMutex.withLock {
+                val alreadyPushedIds = runCatching { pushStore.getPushedIds(scopeKey) }
+                    .getOrDefault(emptySet())
+                val anomalyState = runCatching { pushStore.getAnomalyAlertState(scopeKey) }
+                    .getOrDefault(com.sudutcorp.sudutbulat.data.local.AnomalyAlertState())
+
+                val evaluation = evaluateCriticalPushes(
+                    filteredNotifications = filtered,
+                    role = role,
+                    alreadyPushedIds = alreadyPushedIds,
+                    anomalyAlertState = anomalyState,
+                    nowEpochSeconds = clockEpochSeconds()
+                )
+
+                if (evaluation.directPushes.isNotEmpty()) {
+                    runCatching {
+                        pushStore.markPushed(scopeKey, evaluation.directPushes.map { it.id }.toSet())
+                    }.onFailure { e ->
+                        Log.e("NotificationViewModel", "Gagal menyimpan riwayat push lokal", e)
+                    }
+                }
+                if (evaluation.nextAnomalyAlertState != anomalyState) {
+                    runCatching {
+                        pushStore.saveAnomalyAlertState(scopeKey, evaluation.nextAnomalyAlertState)
+                    }.onFailure { e ->
+                        Log.e("NotificationViewModel", "Gagal menyimpan state alert anomali", e)
+                    }
+                }
+                if (evaluation.hasPushToDispatch) {
+                    onDispatchCriticalPush(evaluation)
+                }
+            }
         }
     }
 
     fun onEvent(event: NotificationUiEvent) {
         when (event) {
             is NotificationUiEvent.SetActiveContext -> {
+                hasExplicitContext = true
                 val resolvedEmail = event.userEmail?.takeIf { it.isNotBlank() } ?: authRepository.getCurrentUserEmail()
                 val nextScope = buildToastScopeKey(resolvedEmail, event.role)
                 val current = _state.value
                 val emailChanged = current.activeUserEmail != resolvedEmail
                 val roleChanged = current.activeRole != event.role
-                if (!emailChanged && !roleChanged && activeToastScopeKey == nextScope) return
+                if (!emailChanged && !roleChanged && activeToastScopeKey == nextScope) {
+                    schedulePushEvaluation(_state.value)
+                    return
+                }
 
                 _state.update {
                     recompute(
@@ -223,6 +291,7 @@ class NotificationViewModel(
                     )
                 }
                 restartToastStoreObserver(nextScope)
+                schedulePushEvaluation(_state.value)
             }
             is NotificationUiEvent.MarkAsRead -> markAsRead(event.notificationId)
             NotificationUiEvent.MarkAllAsRead -> markAllAsRead()
@@ -274,6 +343,7 @@ class NotificationViewModel(
             )
         }
         if (target?.isRead == true) return
+        schedulePushEvaluation(_state.value)
         viewModelScope.launch {
             notificationRepository.markAsRead(notificationId)
                 .onFailure { e -> Log.e("NotificationViewModel", "Gagal menandai dibaca ($notificationId)", e) }
@@ -300,6 +370,7 @@ class NotificationViewModel(
             )
         }
 
+        schedulePushEvaluation(_state.value)
         viewModelScope.launch {
             notificationRepository.markAllAsRead(unreadIds)
                 .onFailure { e -> Log.e("NotificationViewModel", "Gagal menandai semua dibaca", e) }

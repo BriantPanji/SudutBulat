@@ -84,7 +84,10 @@ Setiap akun Staf Outlet hanya bertugas pada **1 Outlet tetap (`outlet_id`)**, na
 ### 3.4. Fitur Lintas Peran (Autentikasi, Profil & Notifikasi)
 - **Autentikasi (`LoginScreen`, `AuthViewModel`):** Verifikasi sesi otomatis saat aplikasi dibuka, login menggunakan email atau kode login (`login_codes`), serta alur lupa kata sandi.
 - **Profil & Keamanan Akun (`ProfileScreen`, `ProfileViewModel`):** Menu profil berbasis peran, ubah kata sandi (`ChangePasswordBottomSheet`), serta unggah dan *crop* foto profil interaktif (*pan & zoom*) melalui Cloudinary.
-- **Notifikasi In-App (`NotificationViewModel`):** Notifikasi lintas peran (`notifications`) disertai *toast notification* yang status tampilnya disimpan secara persisten di perangkat menggunakan Jetpack DataStore.
+- **Notifikasi In-App & System Push Selektif (`NotificationViewModel`, `CriticalPushPolicy`, `CriticalNotificationSyncWorker`):** Notifikasi lintas peran (`notifications`) disertai *toast notification* (persisten via Jetpack DataStore) serta **Android System Push Notification selektif** khusus kejadian krusial/warning:
+  - *Direct Push* (≤ 24 jam, deduplikasi DataStore): `DISTRIBUTION_ARRIVED` (Staf Outlet), `DISTRIBUTION_REQUESTED` & `DISTRIBUTION_ISSUE` (Admin Gudang), `REPORT_REJECTED` & `DISTRIBUTION_REJECTED` (Staf Outlet).
+  - *Threshold Push*: `REPORT_ANOMALY` untuk Owner hanya di-push sebagai 1 ringkasan peringatan apabila jumlah laporan mencurigakan *unread* mencapai **> 5** (otomatis *re-arm* saat dibaca hingga ≤ 5).
+  - Pengiriman berjalan *realtime* saat aplikasi aktif/background dan berkala setiap ±15 menit via **WorkManager** saat aplikasi ditutup (100% gratis di Firebase Spark Plan), lengkap dengan *tap deep-link* ke layar terkait.
 
 ---
 
@@ -126,7 +129,7 @@ Bagian ini menjadi standar penulisan dan modifikasi kode di repositori:
 - **Konfigurasi SDK:** `minSdk = 29`, `targetSdk = 37`, `compileSdk = 37`, Java 11, Kotlin `2.4.21`, AGP `9.3.3`.
 - **UI & Navigasi:** Jetpack Compose (`compose-bom:2026.02.01`), Material 3, Type-safe Navigation Compose (`2.10.0`), `androidx.core:core-splashscreen` (`1.0.0`) + `HorizontalPager` per role di `MainScreen`.
 - **Backend & Async:** Firebase Auth, Cloud Firestore (`firebase-bom:35.0.0`), Kotlin Coroutines & Flow (`kotlinx-coroutines-play-services`).
-- **Media, Peta & Penyimpanan Lokal:** Coil 3 (`3.1.0` + OkHttp), Cloudinary Android (`3.1.2`), MapLibre Android SDK (`13.7.1`), dan Jetpack DataStore Preferences (`1.1.7`).
+- **Media, Peta, Background Sync & Penyimpanan Lokal:** Coil 3 (`3.1.0` + OkHttp), Cloudinary Android (`3.1.2`), MapLibre Android SDK (`13.7.1`), WorkManager (`2.10.1`), dan Jetpack DataStore Preferences (`1.1.7`).
 - **Dependency Injection:** Manual DI melalui [`AppContainer.kt`](app/src/main/java/com/sudutcorp/sudutbulat/data/AppContainer.kt) (`DefaultAppContainer`) yang dipegang oleh `SudutBulatApplication`. **Jangan** menambahkan library Hilt/Dagger/Koin kecuali diminta secara eksplisit.
 
 ### 5.2. Prinsip Keringkasan Kode (Minimal Change)
@@ -154,8 +157,8 @@ Status implementasi aktual di repositori:
 
 1. **Lapisan Data & Keamanan (`data/model`, `data/remote`, `data/repository`, `firestore-tools`):**
    - Sudah diimplementasikan lengkap dengan validasi `require(...)`, mapper eksplisit (`FirestoreMappers.kt`), skema array tersemat (`items`), *Firestore Security Rules* (`firestore.rules`), migrasi (`001`–`015`) & seeder CLI, serta unit test di `RepositoryTest.kt` & `BackendPersistenceTest.kt`.
-2. **Autentikasi, Profil & Notifikasi (`feature/auth`, `feature/profile`, `feature/notification`):**
-   - Verifikasi sesi otomatis saat aplikasi dibuka, layar login, lupa/ubah kata sandi, profil berbasis peran, unggah & *crop* foto profil interaktif via Cloudinary + Coil 3, serta sistem notifikasi *in-app* (*toast* persisten via DataStore).
+2. **Autentikasi, Profil & Notifikasi (`feature/auth`, `feature/profile`, `feature/notification`, `core/notification`):**
+   - Verifikasi sesi otomatis saat aplikasi dibuka, layar login, lupa/ubah kata sandi, profil berbasis peran, unggah & *crop* foto profil interaktif via Cloudinary + Coil 3, sistem notifikasi *in-app* (*toast* persisten via DataStore), serta **System Push Notification selektif** (*realtime* + WorkManager 15 menit, ikon status bar monokrom, izin `POST_NOTIFICATIONS`, dan *tap deep-link*).
 3. **Layar Owner (`HomeScreen.kt`, `OutletScreen.kt`, `OwnerReportScreen.kt`, `OwnerDetailOutletScreen.kt`, `OwnerDetailReportScreen.kt`, `OwnerDetailStaffScreen.kt`, `AddOutletScreen.kt`, `AddUserScreen.kt`, `OwnerNotificationScreen.kt`):**
    - Terhubung ke Firestore melalui `OwnerViewModel` (MVI), mencakup CRUD Outlet (lengkap dengan pemilih/pratinjau peta MapLibre dan foto profil outlet), CRUD Akun User/Staf, ringkasan & filter periode laporan, serta alur *review* laporan harian.
 4. **Layar Gudang (`WarehouseHomeScreen.kt`, `DistributionScreen.kt`, `CreateDistributionScreen.kt`) & Katalog (`GudangStockScreen.kt`):**

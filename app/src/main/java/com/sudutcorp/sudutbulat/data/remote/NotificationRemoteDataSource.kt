@@ -45,6 +45,18 @@ open class NotificationRemoteDataSource(
         awaitClose { registration.remove() }
     }
 
+    open suspend fun getRecentNotificationsOnce(): Result<List<AppNotification>> = runCatching {
+        val col = notificationsCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
+        val snapshot = col
+            .orderBy("created_at", Query.Direction.DESCENDING)
+            .limit(150)
+            .get()
+            .await()
+        snapshot.documents
+            .map { it.toAppNotification() }
+            .sortedByDescending { it.createdAt.seconds }
+    }
+
     open suspend fun createNotification(notification: AppNotification): Result<String> = runCatching {
         val col = notificationsCollection ?: throw IllegalStateException("Layanan Firestore tidak tersedia.")
         val docRef = if (notification.id.isNotBlank()) col.document(notification.id) else col.document()
