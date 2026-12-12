@@ -3,7 +3,7 @@
 SudutBulat adalah aplikasi Android internal untuk mengelola operasional, distribusi bahan mentah, dan pelaporan harian jaringan bisnis UMKM **Tahu Bulat** dengan konsep outlet gerobakan menetap (statis).
 
 - Spesifikasi lengkap, batasan domain, dan kontrak skema database: [PRD.md](PRD.md)
-- Panduan developer & arsitektur lengkap: [DEV_OVERALL.md](DEV_OVERALL.md)
+- Spesifikasi fitur AI Business Assistant (khusus Owner): [AI-PRD.md](AI-PRD.md)
 - Pembagian peran dan job desk tim: [TEAM.md](TEAM.md)
 - Tooling seeder, migrasi, dan deploy rules Firestore: [firestore-tools/README.md](firestore-tools/README.md)
 
@@ -60,6 +60,59 @@ SudutBulat adalah aplikasi Android internal untuk mengelola operasional, distrib
 - **Backend / BaaS:** Firebase Authentication & Cloud Firestore (`firebase-bom:35.0.0`)
 - **Media & Maps:** Coil 3 (`3.1.0`), Cloudinary Android (`3.1.2`), MapLibre Android SDK (`13.7.1`)
 - **Local Storage:** Jetpack DataStore Preferences (`1.1.7`)
+
+## Struktur Folder & File Krusial
+
+| Folder / File | Kegunaan |
+|---|---|
+| `app/` | Source code aplikasi Android Kotlin + Jetpack Compose (`core/`, `data/`, `feature/`, `navigation/`), konfigurasi Gradle (`app/build.gradle.kts`), dan konfigurasi Firebase (`app/google-services.json`). |
+| `firestore-tools/` | CLI Node.js (`firebase-admin`) untuk *seeding* data awal (`seed/`), migrasi skema bertahap (`migrations/`), deploy aturan keamanan (`firestore.rules`), dan generator data harian (`scripts/generate_daily.js`). |
+| `.env.example` | Template variabel lingkungan untuk `firestore-tools`. Salin menjadi `.env` di root project (tidak di-commit ke Git). |
+| `local.properties` | Konfigurasi lokal Android SDK dan kunci opsional `GEMINI_API_KEY` untuk fitur AI Business Assistant Owner (tidak di-commit ke Git). |
+| `PRD.md`, `AI-PRD.md`, `TEAM.md` | Dokumen spesifikasi produk & kontrak skema Firestore, spesifikasi fitur AI Business Assistant, serta pembagian peran tim. |
+
+## Setup & Tutorial Seeding Database (`firestore-tools`)
+
+Untuk mengisi data awal Firestore & akun Firebase Authentication (outlet, akun demo lintas role, kategori, katalog bahan/produk, distribusi, laporan harian, dan notifikasi):
+
+1. **Prasyarat:** Pastikan **Node.js** sudah terpasang dan siapkan kredensial **Firebase Service Account** (*Firebase Console -> Project Settings -> Service accounts -> Generate new private key*).
+2. **Konfigurasi `.env` di root project:**
+   Salin template `.env.example` menjadi `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+   Lalu pilih salah satu metode kredensial:
+   - **Cara 1 (File JSON):** Simpan file kunci Service Account sebagai `serviceAccountKey.json` di root project (`SudutBulat/serviceAccountKey.json`).
+   - **Cara 2 (Inline `.env`):** Isi `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, dan `FIREBASE_PRIVATE_KEY` langsung di `.env`.
+3. **Install dependensi `firestore-tools`:**
+   ```bash
+   cd firestore-tools
+   npm install
+   ```
+4. **Jalankan Seeder (dari dalam folder `firestore-tools/`):**
+   ```bash
+   # Mengisi seluruh data awal default (outlets, users, categories, materials, products, distributions, daily_reports, notifications)
+   npm run seed
+
+   # Atau reset total seluruh koleksi + jalankan migrasi + seed ulang
+   npm run migrate:fresh -- --seed
+
+   # Menjalankan 1 seeder spesifik saja
+   npm run seed users
+   npm run seed materials
+   ```
+5. **Perintah Tambahan yang Sering Dipakai:**
+   ```bash
+   npm run deploy:rules     # Deploy firestore-tools/firestore.rules ke Cloud Firestore
+   npm run generate:daily   # Generate data distribusi & laporan acak untuk tanggal hari ini
+   ```
+
+**Akun Demo Default Hasil Seeding** (password default Firebase Auth: `password`, dapat login via kode login atau email):
+- **Owner:** `owner` (`sdb.owner@gmail.com`)
+- **Admin Gudang:** `gudang` (`sdb.gudang@gmail.com`), `gudang2` (`sdb.gudang2@gmail.com`)
+- **Staf Outlet:** `staff` (`sdb.staff@gmail.com`), `staff2`, `staff_gm`, `staff_cikini`, `staff_tebet`
+
+> Daftar perintah CLI lengkap (generator seeder/migrasi, status & rollback migrasi, opsi `generate:daily`) tersedia di [firestore-tools/README.md](firestore-tools/README.md).
 
 ## Build & Menjalankan Aplikasi (Presentasi / Demo)
 

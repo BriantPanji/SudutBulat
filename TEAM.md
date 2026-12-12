@@ -8,7 +8,7 @@
 | 2 | Feri Gunawan | 241402013 | `feri-gnwn` | UI/UX Designer & Mobile Developer |
 | 3 | Sutanto | 241402037 | `Sutanto-cell` | Mobile Developer (Outlet & Catalog) |
 | 4 | Andreas Lim | 241402130 | `Andreas-Lim` | Mobile Developer (Architecture & Notifications) |
-| 5 | Delrico Lie | 2410402077 | `Ocirled` | Mobile Developer (Reporting, Outlet & Media) |
+| 5 | Delrico Lie | 241402077 | `Ocirled` | Mobile Developer (Reporting, Outlet & Media) |
 
 ---
 
