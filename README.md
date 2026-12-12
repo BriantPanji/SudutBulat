@@ -3,6 +3,7 @@
 SudutBulat adalah aplikasi Android internal untuk mengelola operasional, distribusi bahan mentah, dan pelaporan harian jaringan bisnis UMKM **Tahu Bulat** dengan konsep outlet gerobakan menetap (statis).
 
 - Spesifikasi lengkap, batasan domain, dan kontrak skema database: [PRD.md](PRD.md)
+- Panduan developer & arsitektur lengkap: [DEV_OVERALL.md](DEV_OVERALL.md)
 - Pembagian peran dan job desk tim: [TEAM.md](TEAM.md)
 - Tooling seeder, migrasi, dan deploy rules Firestore: [firestore-tools/README.md](firestore-tools/README.md)
 
@@ -59,3 +60,19 @@ SudutBulat adalah aplikasi Android internal untuk mengelola operasional, distrib
 - **Backend / BaaS:** Firebase Authentication & Cloud Firestore (`firebase-bom:35.0.0`)
 - **Media & Maps:** Coil 3 (`3.1.0`), Cloudinary Android (`3.1.2`), MapLibre Android SDK (`13.7.1`)
 - **Local Storage:** Jetpack DataStore Preferences (`1.1.7`)
+
+## Build & Menjalankan Aplikasi (Presentasi / Demo)
+
+Aplikasi memiliki 3 *build variant* di `app/build.gradle.kts`:
+
+| Variant | R8 / Minify | Debuggable | Kegunaan |
+|---|---|---|---|
+| `debug` | Mati | Ya | Pengembangan harian & debugging (Compose lebih berat / terasa patah-patah saat *scrolling* atau transisi) |
+| `demo` | **Aktif** (`proguard-rules.pro`) | **Tidak** | **Disarankan untuk presentasi / demo** — performa penuh setara *release*, ditandatangani dengan `debug` keystore sehingga tetap bisa langsung dijalankan 1 klik dari tombol **Run (▶)** Android Studio |
+| `release` | **Aktif** (`proguard-rules.pro`) | **Tidak** | Distribusi produksi (membutuhkan release signing keystore) |
+
+**Cara menjalankan mode mulus untuk presentasi di Android Studio:**
+1. Buka panel **Build Variants** (`View -> Tool Windows -> Build Variants`).
+2. Ubah Active Build Variant modul `app` dari `debug` ke **`demo`**.
+3. Hubungkan **HP fisik** (disarankan dibanding Emulator) lalu klik tombol **Run (▶)**.
+4. Atau via terminal: `.\gradlew.bat assembleDemo` (APK output di `app/build/outputs/apk/demo/app-demo.apk`).

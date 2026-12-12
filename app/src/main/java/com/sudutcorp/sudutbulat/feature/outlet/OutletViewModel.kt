@@ -18,6 +18,8 @@ import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
 import com.sudutcorp.sudutbulat.feature.distribution.partitionExpiredDraftDistributions
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
 
 class OutletViewModel(
     private val outletRepository: OutletRepository,
@@ -40,7 +43,8 @@ class OutletViewModel(
     private val dailyReportRepository: DailyReportRepository,
     private val authRepository: AuthRepository,
     mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader(),
-    notificationRepository: NotificationRepository? = null
+    notificationRepository: NotificationRepository? = null,
+    private val computeDispatcher: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(OutletUiState())
@@ -49,7 +53,7 @@ class OutletViewModel(
     private val _effects = Channel<OutletUiEffect>(Channel.BUFFERED)
     val effects: Flow<OutletUiEffect> = _effects.receiveAsFlow().shareIn(viewModelScope, SharingStarted.Eagerly)
 
-    private val reconcilingDraftIds = mutableSetOf<String>()
+    private val reconcilingDraftIds = ConcurrentHashMap.newKeySet<String>()
 
     private val actions = OutletActionsHandler(
         outletRepository = outletRepository,
@@ -79,27 +83,27 @@ class OutletViewModel(
         recomputeOutletState(raw, authRepository.getCurrentUserEmail())
 
     private fun observeStreams() {
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             outletRepository.getOutletsFlow(onlyActive = false)
                 .catch { e -> reportError("memuat outlets", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawOutlets = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             userRepository.getAllUsersFlow()
                 .catch { e -> reportError("memuat users", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawUsers = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             materialRepository.getMaterialsFlow()
                 .catch { e -> reportError("memuat materials", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawMaterials = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             productRepository.getProductsFlow(onlyActive = false)
                 .catch { e -> reportError("memuat products", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawProducts = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             distributionRepository.getDistributionsFlow(outletId = null)
                 .catch { e -> reportError("memuat distribusi", e) }
                 .collect { list ->
@@ -107,22 +111,22 @@ class OutletViewModel(
                     reconcileExpiredDrafts(list)
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getDailyReportsFlow(outletId = null)
                 .catch { e -> reportError("memuat laporan harian", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawReports = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getAllReportProductsFlow()
                 .catch { e -> reportError("memuat rincian produk laporan", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawReportProducts = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getAllExpensesFlow()
                 .catch { e -> reportError("memuat pengeluaran laporan", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawReportExpenses = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getAllDamagedMaterialsFlow()
                 .catch { e -> reportError("memuat bahan rusak laporan", e) }
                 .collect { list -> _state.update { recompute(it.copy(rawReportDamaged = list)) } }

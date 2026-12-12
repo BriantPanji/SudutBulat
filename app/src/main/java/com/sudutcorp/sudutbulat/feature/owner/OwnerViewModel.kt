@@ -16,6 +16,8 @@ import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.ProductRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +39,8 @@ class OwnerViewModel(
     private val materialDistributionRepository: MaterialDistributionRepository,
     private val authRepository: AuthRepository,
     private val notificationRepository: NotificationRepository? = null,
-    mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader()
+    mediaUploader: CloudinaryMediaUploader = CloudinaryMediaUploader(),
+    private val computeDispatcher: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(computeOwnerDerivedState(OwnerUiState(isLoading = true)))
@@ -74,7 +77,7 @@ class OwnerViewModel(
             _state.update { it.copy(ownerEmail = email) }
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             outletRepository.getOutletsFlow(onlyActive = false)
                 .catch { e -> reportStreamError("outlets", e) }
                 .collect { list ->
@@ -83,7 +86,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             userRepository.getAllUsersFlow()
                 .catch { e -> reportStreamError("users", e) }
                 .collect { list ->
@@ -108,7 +111,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getDailyReportsFlow()
                 .catch { e -> reportStreamError("daily_reports", e) }
                 .collect { list ->
@@ -117,7 +120,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getAllReportProductsFlow()
                 .catch { e -> reportStreamError("daily_report_products", e) }
                 .collect { list ->
@@ -126,7 +129,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getAllExpensesFlow()
                 .catch { e -> reportStreamError("daily_report_expenses", e) }
                 .collect { list ->
@@ -135,7 +138,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             dailyReportRepository.getAllDamagedMaterialsFlow()
                 .catch { e -> reportStreamError("daily_report_damaged_materials", e) }
                 .collect { list ->
@@ -144,7 +147,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             materialRepository.getMaterialsFlow()
                 .catch { e -> reportStreamError("materials", e) }
                 .collect { list ->
@@ -153,7 +156,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             productRepository.getProductsFlow(onlyActive = false)
                 .catch { e -> reportStreamError("products", e) }
                 .collect { list ->
@@ -162,7 +165,7 @@ class OwnerViewModel(
                     }
                 }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             materialDistributionRepository.getDistributionsFlow()
                 .catch { e -> reportStreamError("material_distributions", e) }
                 .collect { list ->

@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -144,7 +145,6 @@ fun MainScreen(
     val notificationViewModel: NotificationViewModel = viewModel(factory = appContainer.viewModelFactory)
 
     val ownerUiState = ownerViewModel?.state?.collectAsStateWithLifecycle()?.value ?: OwnerUiState()
-    val aiChatUiState = aiChatViewModel?.state?.collectAsStateWithLifecycle()?.value ?: AiChatUiState()
     val warehouseUiState = warehouseViewModel?.state?.collectAsStateWithLifecycle()?.value ?: WarehouseUiState()
     val catalogUiState = catalogViewModel?.state?.collectAsStateWithLifecycle()?.value ?: CatalogUiState()
     val outletUiState = outletViewModel?.state?.collectAsStateWithLifecycle()?.value ?: OutletUiState()
@@ -425,7 +425,10 @@ fun MainScreen(
         }
     ) {
         composable<OwnerSubRoutes.TabsRoot> {
-            BackHandler(enabled = pagerState.targetPage != 0) {
+            val isNotOnFirstTab by remember(pagerState) {
+                derivedStateOf { pagerState.targetPage != 0 }
+            }
+            BackHandler(enabled = isNotOnFirstTab) {
                 coroutineScope.launch {
                     pagerState.scrollToPage(0)
                 }
@@ -453,7 +456,7 @@ fun MainScreen(
             ) { innerPadding ->
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 0,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -724,6 +727,7 @@ fun MainScreen(
                     nestedNavController.popBackStackSafe()
                 }
             } else {
+                val aiChatUiState = aiChatViewModel?.state?.collectAsStateWithLifecycle()?.value ?: AiChatUiState()
                 PredictiveBackScreenContainer {
                     AiChatScreen(
                         uiState = aiChatUiState,

@@ -3,13 +3,12 @@ package com.sudutcorp.sudutbulat.navigation
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,9 +35,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,20 +80,34 @@ private sealed interface SessionGateState {
 internal fun AnimatedContentScope.PredictiveBackScreenContainer(
     content: @Composable () -> Unit
 ) {
-    val cornerRadius by transition.animateDp(label = "ScreenCornerRadius") { state ->
-        if (state == EnterExitState.Visible) 0.dp else 32.dp
+    // Defer animation reads to Draw phase so sub-screens never recompose on transition frames.
+    val transitionProgress = transition.animateFloat(label = "ScreenTransitionProgress") { state ->
+        if (state == EnterExitState.Visible) 0f else 1f
     }
-    val shadowElevation by transition.animateDp(label = "ScreenShadowElevation") { state ->
-        if (state == EnterExitState.Visible) 0.dp else 18.dp
-    }
-    val borderStroke = if (cornerRadius > 0.5.dp) BorderStroke(1.dp, SBColor.Grey_100) else null
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        shape = RoundedCornerShape(cornerRadius),
-        color = Color.White,
-        shadowElevation = shadowElevation,
-        border = borderStroke
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = transitionProgress.value
+                val cornerPx = (32.dp * p).toPx()
+                shape = if (cornerPx > 0.5f) RoundedCornerShape(cornerPx) else RectangleShape
+                clip = cornerPx > 0.5f
+                shadowElevation = (18.dp * p).toPx()
+            }
+            .background(Color.White)
+            .drawWithContent {
+                drawContent()
+                val p = transitionProgress.value
+                if (p > 0.02f) {
+                    val cornerPx = (32.dp * p).toPx()
+                    drawRoundRect(
+                        color = SBColor.Grey_100,
+                        cornerRadius = CornerRadius(cornerPx, cornerPx),
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+            }
     ) {
         content()
     }

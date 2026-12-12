@@ -4,9 +4,12 @@ import java.text.NumberFormat
 import java.util.Locale
 
 private val ID_LOCALE: Locale = Locale.forLanguageTag("id-ID")
+private val ID_NUMBER_FORMAT: ThreadLocal<NumberFormat> = ThreadLocal.withInitial {
+    NumberFormat.getNumberInstance(ID_LOCALE)
+}
 
 fun formatRupiah(amount: Long): String {
-    val formatter = NumberFormat.getNumberInstance(ID_LOCALE)
+    val formatter = ID_NUMBER_FORMAT.get() ?: NumberFormat.getNumberInstance(ID_LOCALE)
     return "Rp${formatter.format(amount)}"
 }
 
@@ -21,7 +24,8 @@ fun formatShortRupiah(amount: Long): String {
     }
 }
 
-fun formatDecimal(value: Int): String = NumberFormat.getNumberInstance(ID_LOCALE).format(value)
+fun formatDecimal(value: Int): String =
+    (ID_NUMBER_FORMAT.get() ?: NumberFormat.getNumberInstance(ID_LOCALE)).format(value)
 
 fun buildInitials(name: String): String {
     val cleanName = name.replace(Regex("\\s*\\(.*?\\)"), "").trim()

@@ -19,6 +19,8 @@ import com.sudutcorp.sudutbulat.data.repository.MaterialRepository
 import com.sudutcorp.sudutbulat.data.repository.NotificationRepository
 import com.sudutcorp.sudutbulat.data.repository.OutletRepository
 import com.sudutcorp.sudutbulat.data.repository.UserRepository
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
 
 class WarehouseViewModel(
     private val outletRepository: OutletRepository,
@@ -38,7 +41,8 @@ class WarehouseViewModel(
     private val distributionRepository: MaterialDistributionRepository,
     private val userRepository: UserRepository,
     private val authRepository: AuthRepository,
-    private val notificationRepository: NotificationRepository? = null
+    private val notificationRepository: NotificationRepository? = null,
+    private val computeDispatcher: CoroutineContext = EmptyCoroutineContext
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(WarehouseUiState())
@@ -47,7 +51,7 @@ class WarehouseViewModel(
     private val _effects = Channel<WarehouseUiEffect>(Channel.BUFFERED)
     val effects: Flow<WarehouseUiEffect> = _effects.receiveAsFlow().shareIn(viewModelScope, SharingStarted.Eagerly)
 
-    private val reconcilingDraftIds = mutableSetOf<String>()
+    private val reconcilingDraftIds = ConcurrentHashMap.newKeySet<String>()
 
     init {
         observeStreams()
@@ -65,22 +69,22 @@ class WarehouseViewModel(
         recomputeWarehouseState(raw, authRepository.getCurrentUserEmail())
 
     private fun observeStreams() {
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             outletRepository.getOutletsFlow(onlyActive = false)
                 .catch { e -> reportError("memuat outlets", e) }
                 .collect { list -> _state.update { recompute(it.copy(outlets = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             materialRepository.getMaterialsFlow()
                 .catch { e -> reportError("memuat materials", e) }
                 .collect { list -> _state.update { recompute(it.copy(materials = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             userRepository.getAllUsersFlow()
                 .catch { e -> reportError("memuat users", e) }
                 .collect { list -> _state.update { recompute(it.copy(users = list)) } }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(computeDispatcher) {
             distributionRepository.getDistributionsFlow(outletId = null)
                 .catch { e -> reportError("memuat distribusi", e) }
                 .collect { list ->

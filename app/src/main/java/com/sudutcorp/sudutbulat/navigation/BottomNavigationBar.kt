@@ -1,18 +1,10 @@
 package com.sudutcorp.sudutbulat.navigation
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBarDefaults
@@ -35,7 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -139,20 +133,20 @@ private fun BottomNavItem(
         animationSpec = tween(durationMillis = 220),
         label = "NavContentColor"
     )
-    val indicatorColor by animateColorAsState(
+    val indicatorColor = animateColorAsState(
         targetValue = if (isSelected) SBColor.Primary_100 else Color.Transparent,
         animationSpec = tween(durationMillis = 220),
         label = "NavIndicatorColor"
     )
-    val indicatorWidth by animateDpAsState(
-        targetValue = if (isSelected) 48.dp else 28.dp,
+    val indicatorProgress = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "NavIndicatorWidth"
+        label = "NavIndicatorProgress"
     )
-    val iconScale by animateFloatAsState(
+    val iconScale = animateFloatAsState(
         targetValue = if (isSelected) 1.12f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -173,50 +167,45 @@ private fun BottomNavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        AnimatedContent(
-            targetState = item.title to item.icon,
-            transitionSpec = {
-                (slideInVertically(
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                ) { height -> height / 2 } + fadeIn(tween(180))) togetherWith
-                    (slideOutVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                    ) { height -> -height / 2 } + fadeOut(tween(120)))
-            },
-            label = "NavItemRoll"
-        ) { (title, iconRes) ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = indicatorWidth, height = 28.dp)
-                        .clip(CircleShape)
-                        .background(indicatorColor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(iconRes),
-                        contentDescription = "NavbarItem_$title",
-                        tint = contentColor,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .graphicsLayer {
-                                scaleX = iconScale
-                                scaleY = iconScale
-                            }
-                    )
-                }
-                Text(
-                    text = title,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = contentColor
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(width = 48.dp, height = 28.dp)
+                .drawBehind {
+                    val color = indicatorColor.value
+                    if (color.alpha > 0.005f) {
+                        val pillWidth = (28.dp + 20.dp * indicatorProgress.value).toPx()
+                        val left = (size.width - pillWidth) / 2f
+                        val radius = size.height / 2f
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(left, 0f),
+                            size = Size(pillWidth, size.height),
+                            cornerRadius = CornerRadius(radius, radius)
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(item.icon),
+                contentDescription = "NavbarItem_${item.title}",
+                tint = contentColor,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        val scale = iconScale.value
+                        scaleX = scale
+                        scaleY = scale
+                    }
+            )
         }
+        Text(
+            text = item.title,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+            color = contentColor
+        )
     }
 }
 

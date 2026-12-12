@@ -147,7 +147,8 @@ Bagian ini menjadi standar penulisan dan modifikasi kode di repositori:
 ### 5.4. Jetpack Compose, Performa, Navigasi & Adaptive
 - **State Preservation:** Gunakan `rememberSaveable` untuk semua input form/filter/tab dan gunakan `rememberScrollState()` / `rememberLazyListState()` agar state aman saat rotasi layar atau perubahan konfigurasi. Jangan mengunci orientasi layar di `AndroidManifest.xml`.
 - **Lazy Layouts:** Untuk daftar yang dinamis dan panjang, gunakan `LazyColumn` dengan parameter `key = { it.id }` dan `contentType`. Untuk daftar kecil dan terbatas (misal 2–5 kartu statis di dalam halaman yang sudah `verticalScroll`), gunakan `Column` biasa (hindari nested `LazyColumn` di dalam `verticalScroll`).
-- **Stability & Flow Collection:** Gunakan `collectAsStateWithLifecycle()` saat mengamati `StateFlow` dari ViewModel. Jangan menempelkan `@Immutable` atau `@Stable` pada model yang berisi `List`/`Set`/`Map` di bawah *Strong Skipping Mode*.
+- **Stability & Flow Collection:** Gunakan `collectAsStateWithLifecycle()` saat mengamati `StateFlow` dari ViewModel (scoped sedekat mungkin dengan layar yang membutuhkan, misalnya `AiChatUiState` di rute `AiChat`). Jangan menempelkan `@Immutable` atau `@Stable` pada model yang berisi `List`/`Set`/`Map` di bawah *Strong Skipping Mode*.
+- **Phase Deferral & Background Mapping:** Tunda pembacaan animasi transisi/indikator ke fase Draw/Layout (`graphicsLayer`, `drawBehind`, `offset {}`) seperti di `PredictiveBackScreenContainer`, `BottomNavigationBar`, dan `SBSegmentedTabs` (hindari `BoxWithConstraints` di dalam lazy header). Offload pemetaan stream Firestore di ViewModel ke `Dispatchers.Default`, dan gunakan build variant `demo` (R8 aktif, `isDebuggable = false`) untuk presentasi/uji performa.
 - **Back Navigation (`compileSdk = 37`):** Gunakan dispatcher bawaan `ComponentActivity` / `NavigationBackHandler` (hindari membuat custom `NavigationEventDispatcher` yang tidak terhubung).
 
 ---

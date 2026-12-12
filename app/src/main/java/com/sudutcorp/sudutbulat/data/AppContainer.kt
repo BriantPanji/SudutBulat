@@ -44,6 +44,9 @@ import com.sudutcorp.sudutbulat.feature.outlet.OutletViewModel
 import com.sudutcorp.sudutbulat.feature.owner.OwnerViewModel
 import com.sudutcorp.sudutbulat.feature.profile.ProfileViewModel
 import com.sudutcorp.sudutbulat.feature.stock.CatalogViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Dependency container providing single-point manual dependency injection.
@@ -163,6 +166,9 @@ class DefaultAppContainer(
         )
     }
 
+    private val streamComputeDispatcher: CoroutineContext =
+        if (context != null) Dispatchers.Default else EmptyCoroutineContext
+
     override val viewModelFactory: ViewModelProvider.Factory by lazy {
         viewModelFactory {
             initializer {
@@ -175,7 +181,8 @@ class DefaultAppContainer(
                     materialDistributionRepository = materialDistributionRepository,
                     authRepository = authRepository,
                     notificationRepository = notificationRepository,
-                    mediaUploader = cloudinaryMediaUploader
+                    mediaUploader = cloudinaryMediaUploader,
+                    computeDispatcher = streamComputeDispatcher
                 )
             }
             initializer {
@@ -185,7 +192,8 @@ class DefaultAppContainer(
                     distributionRepository = materialDistributionRepository,
                     userRepository = userRepository,
                     authRepository = authRepository,
-                    notificationRepository = notificationRepository
+                    notificationRepository = notificationRepository,
+                    computeDispatcher = streamComputeDispatcher
                 )
             }
             initializer {
@@ -206,7 +214,8 @@ class DefaultAppContainer(
                     dailyReportRepository = dailyReportRepository,
                     authRepository = authRepository,
                     mediaUploader = cloudinaryMediaUploader,
-                    notificationRepository = notificationRepository
+                    notificationRepository = notificationRepository,
+                    computeDispatcher = streamComputeDispatcher
                 )
             }
             initializer {

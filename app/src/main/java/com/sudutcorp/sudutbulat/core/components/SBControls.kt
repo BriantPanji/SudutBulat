@@ -9,14 +9,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,20 +48,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.sudutcorp.sudutbulat.R
 import com.sudutcorp.sudutbulat.core.ui.theme.SBColor
-import kotlin.math.roundToInt
 
 @Composable
 fun <T> SBSegmentedTabs(
@@ -76,32 +75,35 @@ fun <T> SBSegmentedTabs(
     if (options.isEmpty()) return
 
     val spacing = 4.dp
-    val density = LocalDensity.current
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+    val animatedIndex = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "sb_segmented_tab_indicator"
+    )
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(color = SBColor.Grey_100, shape = RoundedCornerShape(12.dp))
             .padding(4.dp)
             .height(36.dp)
+            .drawBehind {
+                val count = options.size
+                if (count > 0) {
+                    val spacingPx = spacing.toPx()
+                    val tabWidthPx = (size.width - spacingPx * (count - 1)) / count
+                    val left = (tabWidthPx + spacingPx) * animatedIndex.value
+                    val cornerPx = 9.dp.toPx()
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(left, 0f),
+                        size = Size(tabWidthPx, size.height),
+                        cornerRadius = CornerRadius(cornerPx, cornerPx)
+                    )
+                }
+            }
     ) {
-        val tabWidth = (maxWidth - spacing * (options.size - 1)) / options.size
-        val targetOffsetPx = with(density) { ((tabWidth + spacing) * selectedIndex).toPx() }
-        val indicatorOffsetPx by animateFloatAsState(
-            targetValue = targetOffsetPx,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            label = "sb_segmented_tab_indicator"
-        )
-
-        Box(
-            modifier = Modifier
-                .width(tabWidth)
-                .fillMaxHeight()
-                .offset { IntOffset(indicatorOffsetPx.roundToInt(), 0) }
-                .background(color = Color.White, shape = RoundedCornerShape(9.dp))
-        )
-
         Row(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(spacing),
