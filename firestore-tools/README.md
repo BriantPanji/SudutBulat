@@ -88,17 +88,17 @@ npm run generate:daily -- reports --overwrite  # Laporan harian hari ini (timpa 
 
 Urutan eksekusi default di `seed/index.js`:
 
-1. **`outlets.seed.js`**: 4 Outlet Gerobakan Menetap di Kota Medan (`Sudirman`, `Gajah Mada`, `Dr. Mansyur` [`outlet_cikini`], dan `Ringroad Setia Budi` [`outlet_tebet`]) lengkap dengan koordinat, jam buka/tutup, target harian, dan `routine_preset`.
+1. **`outlets.seed.js`**: 4 Outlet Gerobakan Menetap di Kota Medan (`Sudirman` [`outlet_sudirman`], `Gajah Mada` [`outlet_gajah_mada`], `Dr. Mansyur` [`outlet_mansyur`], dan `Ringroad Setia Budi` [`outlet_ringroad`]) lengkap dengan koordinat, jam buka/tutup, target harian, dan `routine_preset`.
 2. **`users.seed.js`**:
-   - `owner` (`sdb.owner@gmail.com`) — Role Owner
+   - `owner` (`sudutlain.dev@gmail.com`) — Role Owner
    - `gudang` & `gudang2` (`sdb.gudang@gmail.com`, `sdb.gudang2@gmail.com`) — 2 Pegawai untuk 1 Gudang
    - `staff` & `staff2` — 2 Staf di Outlet Sudirman
-   - `staff_gm`, `staff_cikini`, `staff_tebet` — Staf di masing-masing outlet lainnya
+   - `staff_gajah_mada`, `staff_mansyur`, `staff_ringroad` — Staf di masing-masing outlet lainnya
    *(Password default Firebase Auth: `password`)*
 3. **`material_categories.seed.js`**: 3 kategori master bahan mentah (`Bumbu`, `Saus`, `Tahu`).
 4. **`materials.seed.js`**: Katalog bahan mentah/stok (`Tahu Bulat Original pcs`, `Tahu Bulat Pedas pcs`, `Tahu Bulat Keju pcs`, `Saus Sambal pcs`, `Chilly Oil botol/unit`, `Bubuk Bumbu gr`) terhubung ke `category_id`.
 5. **`products.seed.js`**: Katalog produk matang siap jual (Satuan & Bungkus 5 pcs).
-6. **`distributions.seed.js`**: Distribusi rutin pagi hari ini ke Sudirman (`RECEIVED`) dan Gajah Mada (`SENT`) lengkap dengan `delivery_method` & `arrived_at`, request tambahan stok dari Gajah Mada (`DRAFT`), serta riwayat distribusi 1, 3, dan 7 hari lalu lintas status. Outlet Dr. Mansyur (`outlet_cikini`) & Ringroad Setia Budi (`outlet_tebet`) sengaja belum diberi distribusi pagi untuk menampilkan indikator outlet belum terdistribusi di UI Gudang.
+6. **`distributions.seed.js`**: Distribusi rutin pagi hari ini ke Sudirman (`RECEIVED`) dan Gajah Mada (`SENT`) lengkap dengan `delivery_method` & `arrived_at`, request tambahan stok dari Gajah Mada (`DRAFT`), serta riwayat distribusi 1, 3, dan 7 hari lalu lintas status. Outlet Dr. Mansyur (`outlet_mansyur`) & Ringroad Setia Budi (`outlet_ringroad`) sengaja belum diberi distribusi pagi untuk menampilkan indikator outlet belum terdistribusi di UI Gudang.
 7. **`daily_reports.seed.js`**: Contoh laporan tutup toko harian lengkap dengan rincian produk terjual (Cash & QRIS), pengeluaran mandiri outlet (Gas LPG, plastik, minyak goreng, lidi tusuk, saus umum), bahan rusak, serta status *review*.
 8. **`notifications.seed.js`**: Data awal notifikasi *in-app* lintas role (`owner`, `warehouse`, `outlet`) yang terhubung ke ID outlet, distribusi, dan laporan di atas.
 

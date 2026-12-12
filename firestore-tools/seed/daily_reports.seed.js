@@ -57,8 +57,8 @@ const OUTLET_PROFILES = [
   },
   {
     id: "outlet_gajah_mada",
-    slug: "gm",
-    staffIds: ["staff_gm"],
+    slug: "gajah_mada",
+    staffIds: ["staff_gajah_mada"],
     baseScale: 0.88,
     qrisRatio: 0.42,
     closeHour: 21,
@@ -87,10 +87,9 @@ const OUTLET_PROFILES = [
     ],
   },
   {
-    // ID tetap `outlet_cikini` (Dr. Mansyur / area USU) agar FK users.seed.js tetap valid
-    id: "outlet_cikini",
+    id: "outlet_mansyur",
     slug: "mansyur",
-    staffIds: ["staff_cikini"],
+    staffIds: ["staff_mansyur"],
     baseScale: 0.96,
     qrisRatio: 0.56,
     closeHour: 22,
@@ -119,10 +118,9 @@ const OUTLET_PROFILES = [
     ],
   },
   {
-    // ID tetap `outlet_tebet` (Ringroad Setia Budi) agar FK users.seed.js tetap valid
-    id: "outlet_tebet",
+    id: "outlet_ringroad",
     slug: "ringroad",
-    staffIds: ["staff_tebet"],
+    staffIds: ["staff_ringroad"],
     baseScale: 0.78,
     qrisRatio: 0.38,
     closeHour: 22,

@@ -13,7 +13,7 @@ const data = [
   {
     id: "owner",
     name: "Hendra Wijaya (Owner)",
-    email: "sdb.owner@gmail.com",
+    email: "sudutlain.dev@gmail.com",
     phone: "081260001001",
     role: "owner",
     outlet_id: null,
@@ -56,30 +56,30 @@ const data = [
     is_active: true,
   },
   {
-    id: "staff_gm",
+    id: "staff_gajah_mada",
     name: "Siti Rahma",
-    email: "sdb.staff.gm@gmail.com",
+    email: "sdb.staff.gajahmada@gmail.com",
     phone: "081260001006",
     role: "outlet",
     outlet_id: "outlet_gajah_mada",
     is_active: true,
   },
   {
-    id: "staff_cikini",
+    id: "staff_mansyur",
     name: "Fajar Nugroho",
-    email: "sdb.staff.cikini@gmail.com",
+    email: "sdb.staff.mansyur@gmail.com",
     phone: "081260001007",
     role: "outlet",
-    outlet_id: "outlet_cikini",
+    outlet_id: "outlet_mansyur",
     is_active: true,
   },
   {
-    id: "staff_tebet",
+    id: "staff_ringroad",
     name: "Reza Mahendra",
-    email: "sdb.staff.tebet@gmail.com",
+    email: "sdb.staff.ringroad@gmail.com",
     phone: "081260001008",
     role: "outlet",
-    outlet_id: "outlet_tebet",
+    outlet_id: "outlet_ringroad",
     is_active: true,
   },
 ];
@@ -103,18 +103,35 @@ async function syncFirebaseAuthUsers(auth) {
     } catch (err) {
       if (err && err.code === "auth/user-not-found") {
         try {
-          const created = await auth.createUser({
-            uid: user.id,
+          // Jika uid sudah ada (misal email akun diubah di seeder), perbarui email & profilnya.
+          const existingByUid = await auth.getUser(user.id);
+          await auth.updateUser(existingByUid.uid, {
             email: user.email,
-            password: defaultPassword,
             displayName: user.name,
             disabled: !user.is_active,
           });
-          uidMap.set(user.id, created.uid);
+          uidMap.set(user.id, existingByUid.uid);
           synced++;
-        } catch (createErr) {
-          uidMap.set(user.id, user.id);
-          console.warn(`  [WARN] Gagal membuat user Firebase Auth (${user.email}): ${createErr.message}`);
+        } catch (uidErr) {
+          if (uidErr && uidErr.code === "auth/user-not-found") {
+            try {
+              const created = await auth.createUser({
+                uid: user.id,
+                email: user.email,
+                password: defaultPassword,
+                displayName: user.name,
+                disabled: !user.is_active,
+              });
+              uidMap.set(user.id, created.uid);
+              synced++;
+            } catch (createErr) {
+              uidMap.set(user.id, user.id);
+              console.warn(`  [WARN] Gagal membuat user Firebase Auth (${user.email}): ${createErr.message}`);
+            }
+          } else {
+            uidMap.set(user.id, user.id);
+            console.warn(`  [WARN] Gagal memperbarui user Firebase Auth (${user.id} -> ${user.email}): ${uidErr.message}`);
+          }
         }
       } else {
         uidMap.set(user.id, user.id);

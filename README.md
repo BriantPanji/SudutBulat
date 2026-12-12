@@ -108,9 +108,9 @@ Untuk mengisi data awal Firestore & akun Firebase Authentication (outlet, akun d
    ```
 
 **Akun Demo Default Hasil Seeding** (password default Firebase Auth: `password`, dapat login via kode login atau email):
-- **Owner:** `owner` (`sdb.owner@gmail.com`)
+- **Owner:** `owner` (`sudutlain.dev@gmail.com`)
 - **Admin Gudang:** `gudang` (`sdb.gudang@gmail.com`), `gudang2` (`sdb.gudang2@gmail.com`)
-- **Staf Outlet:** `staff` (`sdb.staff@gmail.com`), `staff2`, `staff_gm`, `staff_cikini`, `staff_tebet`
+- **Staf Outlet:** `staff` (`sdb.staff@gmail.com`), `staff2`, `staff_gajah_mada`, `staff_mansyur`, `staff_ringroad`
 
 > Daftar perintah CLI lengkap (generator seeder/migrasi, status & rollback migrasi, opsi `generate:daily`) tersedia di [firestore-tools/README.md](firestore-tools/README.md).
 

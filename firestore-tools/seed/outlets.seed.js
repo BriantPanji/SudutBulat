@@ -50,9 +50,8 @@ function buildOutlets(admin) {
       ],
     },
     {
-      // ID tetap `outlet_cikini` agar FK di users.seed.js (staff_cikini) tidak putus.
       // Sengaja belum memiliki distribusi pagi hari ini untuk demo UI Gudang.
-      id: "outlet_cikini",
+      id: "outlet_mansyur",
       name: "Dr. Mansyur",
       address: "Jl. Dr. Mansyur No. 68, Padang Bulan Selayang I, Medan Selayang, Kota Medan",
       coordinate: new GeoPoint(3.5673, 98.6533),
@@ -74,9 +73,8 @@ function buildOutlets(admin) {
       ],
     },
     {
-      // ID tetap `outlet_tebet` agar FK di users.seed.js (staff_tebet) tidak putus.
       // Sengaja belum memiliki distribusi pagi hari ini untuk demo UI Gudang.
-      id: "outlet_tebet",
+      id: "outlet_ringroad",
       name: "Ringroad Setia Budi",
       address: "Jl. Gagak Hitam (Ringroad) No. 112, Tanjung Rejo, Medan Sunggal, Kota Medan",
       coordinate: new GeoPoint(3.5701, 98.6258),

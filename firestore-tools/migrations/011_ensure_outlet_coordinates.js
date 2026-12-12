@@ -6,8 +6,8 @@ const DEFAULT_MEDAN_COORDINATE = { lat: 3.5952, lng: 98.6722 };
 const KNOWN_MEDAN_OUTLET_COORDS = {
   outlet_sudirman: { lat: 3.5778, lng: 98.6749 },
   outlet_gajah_mada: { lat: 3.5882, lng: 98.6606 },
-  outlet_cikini: { lat: 3.5673, lng: 98.6533 },
-  outlet_tebet: { lat: 3.5701, lng: 98.6258 },
+  outlet_mansyur: { lat: 3.5673, lng: 98.6533 },
+  outlet_ringroad: { lat: 3.5701, lng: 98.6258 },
 };
 
 function isValidGeoPoint(coord) {

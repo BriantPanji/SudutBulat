@@ -15,14 +15,14 @@ const DEFAULT_PRESET_BY_OUTLET_ID = {
     { material_id: "mat_saus_sambal", quantity: 40 },
     { material_id: "mat_chilly_oil", quantity: 4 },
   ],
-  outlet_cikini: [
+  outlet_mansyur: [
     { material_id: "mat_tahu_original", quantity: 480 },
     { material_id: "mat_tahu_pedas", quantity: 320 },
     { material_id: "mat_tahu_keju", quantity: 180 },
     { material_id: "mat_saus_sambal", quantity: 45 },
     { material_id: "mat_bumbu_balado", quantity: 400 },
   ],
-  outlet_tebet: [
+  outlet_ringroad: [
     { material_id: "mat_tahu_original", quantity: 380 },
     { material_id: "mat_tahu_pedas", quantity: 220 },
     { material_id: "mat_tahu_keju", quantity: 120 },

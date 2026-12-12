@@ -5,12 +5,12 @@ const { COLLECTIONS, batchUpsert } = require("../scripts/helpers");
  * 1. Distribusi Rutin Pagi Hari Ini (`type: "ROUTINE"`):
  *    - `dist_morning_sudirman` -> RECEIVED
  *    - `dist_morning_gajah_mada` -> SENT
- *    - `outlet_cikini` (Dr. Mansyur) & `outlet_tebet` (Ringroad Setia Budi) sengaja BELUM dikirim hari ini
+ *    - `outlet_mansyur` (Dr. Mansyur) & `outlet_ringroad` (Ringroad Setia Budi) sengaja BELUM dikirim hari ini
  *      agar tab Rutin menampilkan indikator & daftar outlet yang belum dikirim hari ini.
  * 2. Distribusi Tambahan / Permintaan Hari Ini (`type: "ADDITIONAL"`):
  *    - `dist_request_gajah_mada` -> DRAFT (Pending persetujuan Admin Gudang)
  *    - `dist_extra_sudirman_today` -> SENT (tambahan stok yang sudah dikirim siang ini)
- *    - `dist_request_tebet_cancelled` -> CANCELLED (permintaan dibatalkan/ditolak)
+ *    - `dist_request_ringroad_cancelled` -> CANCELLED (permintaan dibatalkan/ditolak)
  * 3. Riwayat Distribusi (1, 3, dan 7 hari lalu) mencakup ROUTINE & ADDITIONAL lintas status
  *    (RECEIVED, PARTIALLY_RECEIVED, NOT_RECEIVED, CANCELLED) untuk pengujian tab Riwayat & DatePicker.
  */
@@ -69,7 +69,7 @@ function buildDistributions(admin) {
     {
       id: "dist_request_gajah_mada",
       outlet_id: "outlet_gajah_mada",
-      created_by: "staff_gm",
+      created_by: "staff_gajah_mada",
       confirmed_by: null,
       status: "DRAFT",
       type: "ADDITIONAL",
@@ -105,9 +105,9 @@ function buildDistributions(admin) {
       ],
     },
     {
-      id: "dist_request_tebet_cancelled",
-      outlet_id: "outlet_tebet",
-      created_by: "staff_tebet",
+      id: "dist_request_ringroad_cancelled",
+      outlet_id: "outlet_ringroad",
+      created_by: "staff_ringroad",
       confirmed_by: "gudang2",
       status: "CANCELLED",
       type: "ADDITIONAL",
@@ -148,7 +148,7 @@ function buildDistributions(admin) {
       id: "dist_yday_gajah_mada",
       outlet_id: "outlet_gajah_mada",
       created_by: "gudang2",
-      confirmed_by: "staff_gm",
+      confirmed_by: "staff_gajah_mada",
       status: "RECEIVED",
       type: "ROUTINE",
       delivery_method: "SELF_PICKUP",
@@ -164,10 +164,10 @@ function buildDistributions(admin) {
       ],
     },
     {
-      id: "dist_yday_cikini",
-      outlet_id: "outlet_cikini",
+      id: "dist_yday_mansyur",
+      outlet_id: "outlet_mansyur",
       created_by: "gudang",
-      confirmed_by: "staff_cikini",
+      confirmed_by: "staff_mansyur",
       status: "PARTIALLY_RECEIVED",
       type: "ROUTINE",
       delivery_method: "GRAB",
@@ -184,10 +184,10 @@ function buildDistributions(admin) {
       ],
     },
     {
-      id: "dist_yday_tebet",
-      outlet_id: "outlet_tebet",
+      id: "dist_yday_ringroad",
+      outlet_id: "outlet_ringroad",
       created_by: "gudang2",
-      confirmed_by: "staff_tebet",
+      confirmed_by: "staff_ringroad",
       status: "RECEIVED",
       type: "ROUTINE",
       delivery_method: "WAREHOUSE_COURIER",
@@ -206,10 +206,10 @@ function buildDistributions(admin) {
 
     // --- Riwayat 3 & 7 Hari Lalu ---
     {
-      id: "dist_3d_cikini_additional",
-      outlet_id: "outlet_cikini",
-      created_by: "staff_cikini",
-      confirmed_by: "staff_cikini",
+      id: "dist_3d_mansyur_additional",
+      outlet_id: "outlet_mansyur",
+      created_by: "staff_mansyur",
+      confirmed_by: "staff_mansyur",
       status: "RECEIVED",
       type: "ADDITIONAL",
       delivery_method: "GOJEK",
@@ -225,10 +225,10 @@ function buildDistributions(admin) {
       ],
     },
     {
-      id: "dist_7d_tebet_not_received",
-      outlet_id: "outlet_tebet",
+      id: "dist_7d_ringroad_not_received",
+      outlet_id: "outlet_ringroad",
       created_by: "gudang",
-      confirmed_by: "staff_tebet",
+      confirmed_by: "staff_ringroad",
       status: "NOT_RECEIVED",
       type: "ADDITIONAL",
       delivery_method: "MAXIM",
